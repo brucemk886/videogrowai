@@ -123,25 +123,37 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
  }
 })
 
-test('two late network errors still give the fallback its own full timeout',async t=>{
+test('30s per attempt: connection timeout, body timeout, then fallback; stop after third timeout',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
  db.prepare("INSERT INTO products(id,name,photo,edited) VALUES('p','杯',?,1)").run(JSON.stringify([{photo:'data:image/jpeg;base64,/9j/AA=='}]))
- let now=Date.now()
- t.mock.method(Date,'now',()=>now)
  const times=[],urls=[]
- const timeout=AbortSignal.timeout.bind(AbortSignal)
- t.mock.method(AbortSignal,'timeout',ms=>{times.push(ms);return timeout(ms)})
- const service=studioService(db,async url=>{
+ const controllers=[]
+ t.mock.method(AbortSignal,'timeout',ms=>{
+   times.push(ms)
+   const c=new AbortController()
+   controllers.push(c)
+   return c.signal
+ })
+ const service=studioService(db,async (url,{signal})=>{
    urls.push(url)
-   now+=61000
-   if(urls.length<=2)return Response.json({code:500,msg:'Network error, please try again later.',credits_consumed:0})
+   const expire=()=>{
+     controllers.at(-1).abort()
+     signal.throwIfAborted()
+   }
+   if(urls.length===2)return {ok:true,json:async()=>expire()}
+   if(urls.length!==3)expire()
    return Response.json({content:[{type:'text',text:'{"prompts":["ok"]}'}],stop_reason:'end_turn'})
  },{},'mock')
  const out=await service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{})
  assert.deepEqual(out.prompts,['ok'])
- assert.deepEqual(times,[90000,90000,90000])
+ assert.deepEqual(times,[30000,30000,30000])
  assert.equal(urls[0],urls[1])
  assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
+ const fail=retry=>service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test'],retry},{role:'admin'},async()=>{})
+ await assert.rejects(fail(true),/超时/)
+ assert.deepEqual(urls.slice(3),urls.slice(0,3))
+ await assert.rejects(fail(false),/超时/)
+ assert.equal(urls.length,7)
 })

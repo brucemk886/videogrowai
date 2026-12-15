@@ -53,17 +53,29 @@ export async function optimize(db,d,user,verify,request,key){
  content.push({type:'text',text:JSON.stringify({drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})})
  const maxTokens=album?8192:2048+prompts.length*2048
  const body=JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})
- // Each explicit failure releases the next attempt, even if Kie took a minute to respond.
  let response,data,code,attempt=0
- // Never replay an ambiguous timeout, a billed response, or a partial result.
+ // Each attempt covers both connection and response body. Only the primary can retry.
  for(;;){
    await verify()
    const fallback=attempt===2
    const started=Date.now()
-   response=await request(fallback?fallbackEndpoint:endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
-     headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body:fallback?claudeBody(photo,instruction,content[1].text,maxTokens):body
-   }).catch(()=>{throw Error('连接描述词服务超时或失败，请先核对用量，避免重复扣费')})
-   data=await response.json().catch(()=>null)
+   const signal=AbortSignal.timeout(30000)
+   try{
+     response=await request(fallback?fallbackEndpoint:endpoint,{method:'POST',redirect:'error',signal,
+       headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body:fallback?claudeBody(photo,instruction,content[1].text,maxTokens):body
+     })
+     data=await response.json().catch(e=>{
+       if(signal.aborted||e.name==='TimeoutError')throw e
+       return null
+     })
+   }catch(e){
+     if(!signal.aborted&&e.name!=='TimeoutError')throw Error('连接描述词服务失败，请先核对用量')
+     const retry=!fallback&&d.retry!==false
+     console.info('prompt-timeout',{attempt:attempt+1,elapsedMs:Date.now()-started,retry})
+     if(!retry)throw Error('描述词请求超时，请先核对用量再试')
+     attempt++
+     continue
+   }
    code=response.ok?Number(data?.error?.code??data?.code):response.status
    const retry=!fallback&&d.retry!==false&&retryableNetworkError(code,data)
    if(attempt||!response.ok||data?.error||code>=400){
@@ -71,7 +83,6 @@ export async function optimize(db,d,user,verify,request,key){
    }
    if(!retry)break
    attempt++
-   if(attempt===1)await new Promise(resolve=>setTimeout(resolve,2000))
  }
  if(!response.ok||data?.error||code>=400){
    const reason=({400:'请求参数异常，请检查主图和描述词',401:'密钥验证失败，请联系管理员',402:'可用额度不足，请联系管理员',403:'请求被拒绝，请管理员检查访问权限',413:'主图过大，请压缩后重试',422:'无法处理主图或描述词',429:'请求过于频繁，请稍后再试',500:retryableNetworkError(code,data)?'网络异常，请稍后重试':'服务异常，请先核对用量',502:'上游网关异常',503:'上游服务繁忙',504:'上游响应超时，请先核对用量'})[code]
