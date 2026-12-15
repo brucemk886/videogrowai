@@ -535,6 +535,7 @@ $('editor').onsubmit=async e=>{
  render()
  select(null)
  $('productTitle').value=$('productId').value=$('file').value=$('url').value=$('caption').value=''
+ $('productId').dispatchEvent(new Event('input'))
  $('caption').oninput({target:$('caption')})
  $('ai').checked=false
  

@@ -68,7 +68,12 @@
 </div><button type="button" id="reload">刷新</button></div>
 <small id="publishHint"></small>
 <label for="productId">商品ID或商品标题 <span>（选填）</span></label>
-<input id="productId" type="text" maxlength="200" placeholder="请填写商品ID或商品标题">
+<div class="row productBinding">
+<input id="productId" type="text" maxlength="200" placeholder="从产品库选择，或手动填写商品 ID 或标题">
+<button type="button" id="choosePublishProduct" aria-expanded="false" aria-controls="publishProducts">选择商品</button>
+</div>
+<small id="publishProductHint" role="status"></small>
+<div id="publishProducts" hidden></div>
 <label for="productTitle">视频内商品标题 <span>（选填）</span></label>
 <input id="productTitle" type="text" maxlength="200" placeholder="请添加商品展示标题">
 <div id="photoSound" hidden>

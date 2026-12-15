@@ -9,7 +9,7 @@ const productLibrary=(()=>{
    if(p.thumb){e.src=p.thumb;e.alt=p.name}
    return e
  }
- function createList(host,selected,limit=4){
+ function createList(host,selected,limit=4,onPick){
    host.innerHTML='<div class="row prodHead"><input type="search" aria-label="搜索产品" placeholder="搜索产品名称、商品 ID、卖点、人群或场景"></div><div class="prodList"></div><div class="row prodPages"><button>上一页</button><small></small><button>下一页</button></div>'
    const search=host.querySelector('input'),list=host.querySelector('.prodList'),pages=host.querySelector('.prodPages')
    const [prev,number,next]=pages.children
@@ -24,6 +24,14 @@ const productLibrary=(()=>{
        list.textContent=data.items.length?'':search.value?'未找到匹配的产品':'产品库为空，点击「新增产品」开始。'
        page=n;pages.hidden=n===1&&!data.more;prev.disabled=n===1;next.disabled=!data.more;number.textContent='第 '+page+' 页'
        for(const p of data.items){
+         if(onPick){
+           const line=button('',()=>onPick(p)),info=make('div','','prodInfo')
+           line.className='prodLine'
+           info.append(make('strong',p.name),make('small',p.sku?'商品 ID '+p.sku:'未设置商品 ID，选择后需手动填写'))
+           line.append(thumbnail(p),info)
+           list.append(line)
+           continue
+         }
          const line=make(selected?'label':'div','','prodLine')
          if(selected){
            const input=make('input','');input.type='checkbox';input.checked=selected.has(p.id)
@@ -54,6 +62,37 @@ const productLibrary=(()=>{
      location.hash='products/new'
    }))
    return load
+ }
+ if(can('publish')){
+   const host=$('publishProducts'),toggle=$('choosePublishProduct'),field=$('productId'),hint=$('publishProductHint')
+   function close(){
+     host.hidden=true
+     toggle.setAttribute('aria-expanded','false')
+     toggle.textContent='选择商品'
+   }
+   const load=createList(host,null,1,p=>{
+     field.value=p.sku||''
+     hint.textContent=p.sku?'已选择 '+p.name:p.name+' 未设置商品 ID，已清空原值。请手动填写或在产品库补充。'
+     close()
+     field.focus()
+   })
+   const search=host.querySelector('input')
+   search.onkeydown=e=>{
+     if(e.isComposing)return
+     if(e.key==='Enter')e.preventDefault()
+     if(e.key==='Escape'){e.preventDefault();close();toggle.focus()}
+   }
+   toggle.onclick=()=>{
+     if(!host.hidden)return close()
+     host.hidden=false
+     toggle.setAttribute('aria-expanded','true')
+     toggle.textContent='收起'
+     search.value=''
+     load(1)
+     search.focus()
+   }
+   field.addEventListener('input',()=>{hint.textContent='';close()})
+   window.addEventListener('hashchange',close)
  }
  const section=make('section','')
  const createPage=make('section','','productCreate')
