@@ -123,7 +123,7 @@ export async function optimize(db,d,user,verify,request,key){
  content.push({type:'text',text:JSON.stringify({drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})})
  const maxTokens=album?8192:2048+prompts.length*2048
  const routes=[
-   [nativeEndpoint,90000,()=>nativeBody(photo,instruction,content[1].text,maxTokens)],
+   [nativeEndpoint,180000,()=>nativeBody(photo,instruction,content[1].text,maxTokens)],
    [compatibleEndpoint,60000,()=>JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})],
    [fallbackEndpoint,90000,()=>claudeBody(photo,instruction,content[1].text,maxTokens)]
  ]

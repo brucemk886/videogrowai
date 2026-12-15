@@ -134,7 +134,7 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
  }
 })
 
-test('90/60/90s budgets: no second charge after a connection or body timeout on any route',async t=>{
+test('180/60/90s budgets: no second charge after a connection or body timeout on any route',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
@@ -164,7 +164,7 @@ test('90/60/90s budgets: no second charge after a connection or body timeout on 
    const count=Math.max(1,routes.indexOf(target)+1)
    await assert.rejects(service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{}),/超时，未自动补发/)
    assert.deepEqual(urls,routes.slice(0,count))
-   assert.deepEqual(times,[90000,60000,90000].slice(0,count))
+   assert.deepEqual(times,[180000,60000,90000].slice(0,count))
  }
 })
 
