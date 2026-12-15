@@ -122,19 +122,19 @@ export async function optimize(db,d,user,verify,request,key){
  content.push({type:'text',text:JSON.stringify({drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})})
  const maxTokens=album?8192:2048+prompts.length*2048
  const routes=[
-   [nativeEndpoint,()=>nativeBody(photo,instruction,content[1].text,maxTokens)],
-   [compatibleEndpoint,()=>JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})],
-   [fallbackEndpoint,()=>claudeBody(photo,instruction,content[1].text,maxTokens)]
+   [nativeEndpoint,90000,()=>nativeBody(photo,instruction,content[1].text,maxTokens)],
+   [compatibleEndpoint,60000,()=>JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})],
+   [fallbackEndpoint,90000,()=>claudeBody(photo,instruction,content[1].text,maxTokens)]
  ]
  let response,data,code,attempt=0
- // Each attempt covers both connection and response body. Only the primary can retry.
+ // A local timeout does not cancel upstream billing. Only explicit failures may switch routes.
  for(;;){
    await verify()
    const fallback=attempt===2
-   const [endpoint,makeBody]=routes[attempt]
+   const [endpoint,timeoutMs,makeBody]=routes[attempt]
    const body=makeBody()
    const started=Date.now()
-   const signal=AbortSignal.timeout(fallback?60000:30000)
+   const signal=AbortSignal.timeout(timeoutMs)
    try{
      response=await request(endpoint,{method:'POST',redirect:'error',signal,
        headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body
@@ -145,11 +145,8 @@ export async function optimize(db,d,user,verify,request,key){
      })
    }catch(e){
      if(!signal.aborted&&e.name!=='TimeoutError')throw Error('连接描述词服务失败，请先核对用量')
-     const retry=!fallback&&d.retry!==false
-     console.info('prompt-timeout',{attempt:attempt+1,elapsedMs:Date.now()-started,retry})
-     if(!retry)throw Error(album?'等待描述词超时。服务可能已完成，请先核对结果，避免重复计费。':'描述词请求超时，请先核对用量再试')
-     attempt++
-     continue
+     console.info('prompt-timeout',{attempt:attempt+1,elapsedMs:Date.now()-started,retry:false})
+     throw Error('等待描述词超时，未自动补发。服务可能仍在生成，请先核对结果，避免重复计费。')
    }
    code=response.ok?Number(data?.error?.code??data?.code):response.status
    const retry=!fallback&&d.retry!==false&&retryableNetworkError(code,data)

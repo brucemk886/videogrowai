@@ -134,7 +134,7 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
  }
 })
 
-test('30/30/60s budgets: connection timeout, body timeout, then fallback; stop after third timeout',async t=>{
+test('90/60/90s budgets: no second charge after a connection or body timeout on any route',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
@@ -147,26 +147,25 @@ test('30/30/60s budgets: connection timeout, body timeout, then fallback; stop a
    controllers.push(c)
    return c.signal
  })
+ let target
  const service=studioService(db,async (url,{signal})=>{
    urls.push(url)
    const expire=()=>{
      controllers.at(-1).abort()
      signal.throwIfAborted()
    }
-   if(urls.length===2)return {ok:true,json:async()=>expire()}
-   if(urls.length!==3)expire()
-   return Response.json({content:[{type:'text',text:'{"prompts":["ok"]}'}],stop_reason:'end_turn'})
+   if(target==='connection')expire()
+   if(url===target)return {ok:true,json:expire,text:expire}
+   return Response.json({code:500,msg:'Internal error'})
  },{},'mock')
- const out=await service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{})
- assert.deepEqual(out.prompts,['ok'])
- assert.deepEqual(times,[30000,30000,60000])
- assert.deepEqual(urls.slice(0,2),[nativeUrl,compatibleUrl])
- assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
- const fail=retry=>service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test'],retry},{role:'admin'},async()=>{})
- await assert.rejects(fail(true),/超时/)
- assert.deepEqual(urls.slice(3),urls.slice(0,3))
- await assert.rejects(fail(false),/超时/)
- assert.equal(urls.length,7)
+ const routes=[nativeUrl,compatibleUrl,'https://api.kie.ai/claude/v1/messages']
+ for(target of ['connection',...routes]){
+   times.length=urls.length=0
+   const count=Math.max(1,routes.indexOf(target)+1)
+   await assert.rejects(service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{}),/超时，未自动补发/)
+   assert.deepEqual(urls,routes.slice(0,count))
+   assert.deepEqual(times,[90000,60000,90000].slice(0,count))
+ }
 })
 
 test('import a fenced album without calling Kie, keeping quoted copy and removing duplicated tags',async()=>{
