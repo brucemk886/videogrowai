@@ -72,7 +72,7 @@ export function access(initial,config={},request=fetch){
  const insert=db.prepare('INSERT INTO users(id,name,role,digest,reset) VALUES(?,?,?,?,?)')
  if(!byName('admin')){
    const password=memory?config.password:randomBytes(18).toString('base64url')
-   if(!memory)writeFileSync(note,'厦门云创TK自动化运营\nhttp://127.0.0.1:3180\n账号 admin\n首次登录密码 '+password+'\n修改密码后此文件自动删除。',{mode:0o600,flag:'wx'})
+   if(!memory)writeFileSync(note,'VideoGrow TK自动化运营\nhttp://127.0.0.1:3180\n账号 admin\n首次登录密码 '+password+'\n修改密码后此文件自动删除。',{mode:0o600,flag:'wx'})
    insert.run(randomUUID(),'admin','admin',passwordHash(password),1)
  }
  const sessions=new Map(),failures=new Map()

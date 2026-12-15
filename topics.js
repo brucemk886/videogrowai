@@ -464,7 +464,7 @@ if(can('topics'))(function(){
        pick.onchange=()=>{g.selected=pick.checked;update()}
        head.append(pick,node('strong','图集 '+(i+1)+' · '+g.structure+' · '+g.theme))
        if(hasAI){
-         const redo=btn(g.ready?'重新策划本组':'生成本组描述词',()=>generate([g]))
+         const redo=btn(g.ready?'重新策划本组':g.error?'重试本组':'生成本组描述词',()=>generate([g]))
          redo.className='end';head.append(redo)
        }
        block.append(head)
@@ -497,7 +497,7 @@ if(can('topics'))(function(){
          if(index==null)Object.assign(g,out,{ready:true,selected:true})
          else g.prompts[index]=out.prompts[index]
          g.error='';done++
-       }catch(e){g.error=e.message+'。已保留原稿，未自动重试。'}
+       }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}
      }
      busy=false;draw()
      status.textContent='已完成 '+done+' / '+targets.length+' 次策划。重写会另行计费，确认后才开始生图。'

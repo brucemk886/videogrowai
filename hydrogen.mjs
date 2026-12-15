@@ -3,6 +3,13 @@ import {products} from './products.mjs'
 
 const endpoint='https://api.kie.ai/gemini-4-hydrogen-openai/v1/chat/completions'
 function check(ok,msg){if(!ok)throw Error(msg)}
+function retryableNetworkError(code,data){
+ if(code!==500||!data||data.choices?.length||data.candidates?.length)return false
+ const costs=[data.credits_consumed,data.data?.credits_consumed,data.error?.credits_consumed,data.usage?.cost,data.cost]
+ if(costs.some(v=>v!=null&&Number(v)!==0))return false
+ const reason=[data.msg,data.message,data.error?.message,data.error,data.data?.msg,data.data?.message].filter(x=>typeof x==='string').join(' ')
+ return /\bnetwork error\b/i.test(reason)||costs.some(v=>v===0||v==='0')
+}
 export async function optimize(db,d,user,verify,request,key){
  const {kind,refs,prompts}=d
  permit(['image','movie'].includes(kind)&&allowed(user,kind))
@@ -34,16 +41,24 @@ export async function optimize(db,d,user,verify,request,key){
  ].join('\n'):base
  if(directions!==undefined)check(Array.isArray(directions)&&directions.length===prompts.length&&directions.every(x=>typeof x==='string'&&x.trim()&&x.length<=400),'请重新选择画面设计')
  content.push({type:'text',text:JSON.stringify({drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})})
- await verify()
- const response=await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
-   headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},
-   body:JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:album?8192:2048+prompts.length*2048})
- }).catch(()=>{throw Error('连接描述词服务超时或失败，请先核对用量，避免重复扣费')})
- const data=await response.json().catch(()=>null)
- const code=response.ok?Number(data?.error?.code??data?.code):response.status
+ const body=JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:album?8192:2048+prompts.length*2048})
+ const deadline=Date.now()+90000
+ let response,data,code,retried=false
+ // Never replay an ambiguous timeout, a billed response, or a partial result.
+ for(;;){
+   await verify()
+   response=await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(Math.max(1,deadline-Date.now())),
+     headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body
+   }).catch(()=>{throw Error('连接描述词服务超时或失败，请先核对用量，避免重复扣费')})
+   data=await response.json().catch(()=>null)
+   code=response.ok?Number(data?.error?.code??data?.code):response.status
+   if(retried||d.retry===false||!retryableNetworkError(code,data)||deadline-Date.now()<32000)break
+   retried=true
+   await new Promise(resolve=>setTimeout(resolve,2000))
+ }
  if(!response.ok||data?.error||code>=400){
-   const reason=({400:'请求参数异常，请检查主图和描述词',401:'密钥验证失败，请联系管理员',402:'可用额度不足，请联系管理员',403:'请求被拒绝，请管理员检查访问权限',413:'主图过大，请压缩后重试',422:'无法处理主图或描述词',429:'请求过于频繁，请稍后再试',502:'上游网关异常',503:'上游服务繁忙',504:'上游响应超时，请先核对用量'})[code]
-   throw Error('描述词生成失败'+(Number.isInteger(code)&&code>=400&&code<=599?'（'+code+'）':'')+'，'+(reason||'服务返回异常，请先核对用量'))
+   const reason=({400:'请求参数异常，请检查主图和描述词',401:'密钥验证失败，请联系管理员',402:'可用额度不足，请联系管理员',403:'请求被拒绝，请管理员检查访问权限',413:'主图过大，请压缩后重试',422:'无法处理主图或描述词',429:'请求过于频繁，请稍后再试',500:retryableNetworkError(code,data)?'网络异常，请稍后重试':'服务异常，请先核对用量',502:'上游网关异常',503:'上游服务繁忙',504:'上游响应超时，请先核对用量'})[code]
+   throw Error((retried?'已自动重试一次，':'')+'描述词生成失败'+(Number.isInteger(code)&&code>=400&&code<=599?'（'+code+'）':'')+'，'+(reason||'服务返回异常，请先核对用量'))
  }
  check(data,'描述词服务响应不完整，请先核对用量')
  check(!['length','MAX_TOKENS'].includes(data.choices?.[0]?.finish_reason??data.candidates?.[0]?.finishReason),'描述词超出输出长度，请减少任务数量后再试')
@@ -55,13 +70,13 @@ export async function optimize(db,d,user,verify,request,key){
  try{parsed=JSON.parse(text.slice(start,end+1))}catch{}
  if(album){
    const {theme,visual,title,caption,tags,prompts:lines}=parsed||{}
-   check(strings([theme,visual,title,caption,tags],5,1200)&&theme.length<=120&&visual.length<=500&&title.length<=90&&tags.length<=500&&strings(lines,album.roles.length,1900)&&new Set(lines.map(v=>v.trim())).size===lines.length,'图集返回不完整或重复，未自动重试')
+   check(strings([theme,visual,title,caption,tags],5,1200)&&theme.length<=120&&visual.length<=500&&title.length<=90&&tags.length<=500&&strings(lines,album.roles.length,1900)&&new Set(lines.map(v=>v.trim())).size===lines.length,'图集返回不完整或重复')
    await verify()
    return {theme,visual,title,caption,tags,prompts:lines.map(v=>[framing,'9:16 竖图，仅参考产品本体，重建背景。'+visual,v.trim()].join('\n'))}
  }
  if(briefs){
    const items=parsed?.items
-   check(Array.isArray(items)&&items.length===prompts.length&&items.every(v=>strings([v?.point,v?.trigger,v?.story,v?.hook],4,120)),'创意策划返回不完整，已保留原稿，未自动重试')
+   check(Array.isArray(items)&&items.length===prompts.length&&items.every(v=>strings([v?.point,v?.trigger,v?.story,v?.hook],4,120)),'创意策划返回不完整，已保留原稿')
    ideas=items.map(({point,trigger,story,hook})=>({point,trigger,story,hook}))
    const normalize=v=>v.toLowerCase().replace(/[\s\p{P}]/gu,'')
    const seen=new Set(avoid.map(normalize))
@@ -71,7 +86,7 @@ export async function optimize(db,d,user,verify,request,key){
    }
    out=items.map(v=>v.prompt)
  }else out=parsed?.prompts
- check(Array.isArray(out)&&out.length===prompts.length&&out.every(v=>typeof v==='string'&&v.trim()&&v.length+(briefs?framing.length+1:0)<=3000),'描述词返回格式异常，保留原提示词，未自动重试')
+ check(Array.isArray(out)&&out.length===prompts.length&&out.every(v=>typeof v==='string'&&v.trim()&&v.length+(briefs?framing.length+1:0)<=3000),'描述词返回格式异常，保留原提示词')
  await verify()
  const credits=Number(data.credits_consumed)
  return {...(ideas?{ideas}:{}),prompts:out.map(v=>briefs?framing+'\n'+v.trim():v.trim()),...(user.role==='admin'&&data.credits_consumed!=null&&Number.isFinite(credits)?{credits}:{})}

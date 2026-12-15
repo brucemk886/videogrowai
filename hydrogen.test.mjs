@@ -67,3 +67,42 @@ test('Hydrogen uses authorized product photos and returns only complete batches'
    await assert.rejects(fail('/studio/batch-prompts',payload,user,async()=>{}),pattern)
  }
 })
+test('only retry failed Kie network responses once, preserve the original request and never retry ambiguous charges',async t=>{
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ db.exec(productSchema)
+ db.prepare("INSERT INTO products(id,name,photo,edited) VALUES('p','杯',?,1)").run(JSON.stringify([{photo:'data:image/jpeg;base64,/9j/AA=='}]))
+ const run=async (response,options={})=>{
+   const bodies=[]
+   const service=studioService(db,async(url,req)=>{
+     bodies.push(req.body)
+     if(bodies.length>2)throw Error('extra request')
+     return response(bodies.length)
+   },{},'mock')
+   const result=service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test'],...options},{role:'admin'},async()=>{})
+   return {bodies,result}
+ }
+ const failure=()=>Response.json({code:500,msg:'Network error, please try again later.'})
+ const cases=await Promise.all([
+   run(i=>i===1?failure():Response.json({choices:[{message:{content:'{"prompts":["ok"]}'}}]})),
+   run(()=>Response.json({error:{message:'Network error'}},{status:500}))
+ ])
+ const [ok,err]=await Promise.allSettled(cases.map(v=>v.result))
+ assert.deepEqual(ok.value.prompts,['ok'])
+ assert.match(err.reason.message,/已自动重试一次/)
+ for(const {bodies} of cases){
+   assert.equal(bodies.length,2)
+   assert.equal(bodies[0],bodies[1])
+ }
+ for(const [response,options] of [
+   [failure,{retry:false}],
+   [()=>Response.json({code:500,msg:'Network error',credits_consumed:1})],
+   [()=>Response.json({code:500,msg:'Unknown error'})],
+   [()=>Response.json({code:401,msg:'Network error'})],
+   [()=>{throw Error('timeout')}]
+ ]){
+   const {bodies,result}=await run(response,options)
+   await assert.rejects(result)
+   assert.equal(bodies.length,1)
+ }
+})
