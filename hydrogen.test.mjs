@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {productSchema} from './products.mjs'
 import {studioService} from './studio-service.mjs'
-test('Hydrogen uses authorized product photos and returns only complete batches',async t=>{
+test('Neon uses authorized product photos and returns only complete batches',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
@@ -14,7 +14,7 @@ test('Hydrogen uses authorized product photos and returns only complete batches'
  let calls=0
  const run=studioService(db,async(url,opts)=>{
    calls++
-   assert.equal(url,'https://api.kie.ai/gemini-4-hydrogen-openai/v1/chat/completions')
+   assert.equal(url,'https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions')
    assert.equal(opts.headers.Authorization,'Bearer mock')
    const body=JSON.parse(opts.body)
    assert.equal(body.messages[1].content.filter(v=>v.type==='image_url').length,1)
@@ -149,6 +149,7 @@ test('30/30/60s budgets: connection timeout, body timeout, then fallback; stop a
  const out=await service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{})
  assert.deepEqual(out.prompts,['ok'])
  assert.deepEqual(times,[30000,30000,60000])
+ assert.equal(urls[0],'https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions')
  assert.equal(urls[0],urls[1])
  assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
  const fail=retry=>service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test'],retry},{role:'admin'},async()=>{})

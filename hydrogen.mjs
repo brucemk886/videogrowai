@@ -1,7 +1,7 @@
 import {allowed,permit} from './permissions.mjs'
 import {products} from './products.mjs'
 
-const endpoint='https://api.kie.ai/gemini-4-hydrogen-openai/v1/chat/completions'
+const endpoint='https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions'
 const fallbackEndpoint='https://api.kie.ai/claude/v1/messages'
 function claudeBody(photo,system,text,max_tokens){
  const image=/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/i.exec(photo)
