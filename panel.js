@@ -1,4 +1,4 @@
-const routes={home:'运营概览',profiles:'生成账号管理',products:'产品库',topics:'选题库',queue:'生成队列',image:'图片生成',movie:'视频生成',results:'生成结果',publish:'视频发布',history:'发布记录',videos:'视频数据',accounts:'账号数据'}
+const routes={home:'运营概览',profiles:'生成账号管理',products:'产品库',topics:'创作中心',queue:'生成队列',image:'图片生成',movie:'视频生成',results:'生成结果',publish:'视频发布',history:'发布记录',videos:'视频数据',accounts:'账号数据'}
 const identity=document.documentElement.dataset
 const isAdmin=identity.role==='admin'
 const can=k=>k==='profiles'?isAdmin:['topics','queue','results'].includes(k)?(can('image')||can('movie')):k==='home'||k==='products'||isAdmin||identity.features.split(',').includes(k)

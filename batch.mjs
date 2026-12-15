@@ -84,15 +84,16 @@ export async function batches(db,path,d,s){
  if(kind==='movie')check(['mini','fast','standard'].includes(variant)&&Number.isInteger(duration)&&duration>=4&&duration<=15,'模型或时长无效')
  const expanded=d.rows.flatMap((row,group)=>{
    if(!row.album)return [row]
-   const {theme,title,caption,tags,roles,prompts}=row.album
+   const {theme,title,caption,tags,roles,prompts,useRefs}=row.album
    check(kind==='image'&&[theme,title,caption,tags].every((v,i)=>typeof v==='string'&&v.length<=[120,90,3000,500][i])&&Array.isArray(prompts)&&prompts.length>=2&&prompts.length<=5&&Array.isArray(roles)&&roles.length===prompts.length&&roles.every(v=>typeof v==='string'&&v.length<=40),'请检查图集和发布文案')
+   if(useRefs!==undefined)check(Array.isArray(useRefs)&&useRefs.length===prompts.length&&useRefs.every(v=>typeof v==='boolean')&&(!useRefs.includes(true)||refs.length),'请检查逐张参考图设置')
    const id=randomUUID()
-   return prompts.map((prompt,index)=>({...row,prompt,album:{id,group:group+1,index,size:prompts.length,role:roles[index],theme,title,caption,tags}}))
+   return prompts.map((prompt,index)=>({...row,prompt,album:{id,group:group+1,index,size:prompts.length,role:roles[index],theme,title,caption,tags,useRef:useRefs?.[index]}}))
  })
  const rows=expanded.map(({album,prompt,topic,format,style,key,idea='',people='',scene=''})=>{
    check([people,scene].every(x=>typeof x==='string'&&x.trim()&&x.length<=180),'请选择目标人群和使用场景')
    check([topic,format,style,key,prompt].every((v,j)=>typeof v==='string'&&v.trim()&&v.length<=[60,60,60,3500,3000][j]),'请检查选题和提示词长度')
-   return {id:randomUUID(),plan:{album:album||undefined,name:p.name,idea:typeof idea==='string'?idea.slice(0,120):'',edited:p.edited,refs:refs.slice(0,kind==='movie'?3:4),topic,format,style,people,scene,key,prompt,variant,duration}}
+   return {id:randomUUID(),plan:{album:album||undefined,name:p.name,idea:typeof idea==='string'?idea.slice(0,120):'',edited:p.edited,refs:album?.useRef===false?[]:refs.slice(0,kind==='movie'?3:4),topic,format,style,people,scene,key,prompt,variant,duration}}
  })
  const now=Date.now()
  await stmt("INSERT INTO creative_queue(id,owner,batch,kind,product,plan,state,created,touched) SELECT json_extract(value,'$.id'),?,?,?,?,json_extract(value,'$.plan'),'queued',?,? FROM json_each(?) WHERE NOT EXISTS(SELECT 1 FROM creative_queue WHERE owner=? AND batch=?)").run(s.id,d.batch,kind,d.product,now,now,JSON.stringify(rows),s.id,d.batch)

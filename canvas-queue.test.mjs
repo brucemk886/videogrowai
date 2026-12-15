@@ -235,9 +235,11 @@ test('one planning call creates four ordered image jobs only after confirmation,
  assert.equal(out.prompts.length,4)
  assert.equal((await run('results')).total,0)
  const batch=crypto.randomUUID()
- const row={topic:'a',format:'b',style:'c',people:'d',scene:'e',key:'k',album:{...out,roles}}
+ const row={topic:'a',format:'b',style:'c',people:'d',scene:'e',key:'k',album:{...out,roles,useRefs:[false,true,true,false]}}
  const payload={...input,batch,rows:[row]}
+ await assert.rejects(run('batch-add',{...payload,rows:[{...row,album:{...row.album,useRefs:[false]}}]}))
  await run('batch-add',payload)
+ assert.deepEqual(db.prepare("SELECT plan FROM creative_queue WHERE batch=? ORDER BY rowid").all(batch).map(x=>JSON.parse(x.plan).refs),[[],[0],[0],[]])
  await run('batch-add',payload)
  assert.equal(calls,1)
  const first=await run('results',{layout:'album'})

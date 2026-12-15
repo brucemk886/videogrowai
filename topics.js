@@ -22,6 +22,7 @@ if(can('topics'))(function(){
  <div class="row topicSearch"><input type="search" placeholder="搜索名称、商品 ID 或卖点"><select aria-label="产品"></select></div></div>
  <div class="productBriefCard" hidden><img class="topicHero" alt="产品主图"><div><div class="row"><h2></h2><button class="end">更换产品</button></div>
  <div class="photoNote"></div><small class="refCount"></small></div></div></section>
+ <section class="albumPanel" hidden></section>
  <section class="strategyPanel"><div class="strategyGroups">
  <button class="strategyCore"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg>核心策略<small></small></button>
  <button class="strategyExpression"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>内容表达<small></small></button></div>
@@ -35,24 +36,146 @@ if(can('topics'))(function(){
  <div class="topicImage">
  <label>创作模式<select name="layout"><option value="album">图集</option><option value="single">单图</option></select></label>
  <div class="albumOptions"><label>每组张数<select name="size"><option value="2">2 张</option><option value="3">3 张</option><option value="4" selected>4 张</option><option value="5">5 张</option></select></label>
- <label>图集结构<select name="structure"><option value="">智能匹配</option></select></label></div></div>
+</div></div>
  <label>组合方式<select name="mode"><option value="smart">智能组合</option><option value="random">随机组合</option><option value="all">全排列</option></select></label>
  <div class="topicQuantity">任务数量<div><button aria-label="减少任务">−</button><input name="count" aria-label="任务数量" type="number" value="1" min="1" max="30"><button aria-label="增加任务">＋</button></div></div>
  <small class="topicTip"></small><p role="alert"></p><button class="primary planBtn">生成描述词</button><small class="previewHint"></small><button class="templateBtn" hidden>免费查看模板草稿</button>
  <details class="combination"><summary>本次组合</summary><div class="topicSummary"></div></details></section></div>`
  const q=sel=>root.querySelector(sel),field=name=>q('[name='+name+']')
  const list=q('select'),search=q('[type=search]'),warn=q('[role=alert]')
- const structures={
-   反常识型:['打破认知','揭晓真相','实际验证','总结价值'],
-   痛点解决型:['展示痛点','具体困扰','产品解决','使用结果'],
-   框人群型:['锁定人群','引发共鸣','推荐产品','购买理由'],
-   前后对比型:['结果吸引','使用之前','使用过程','使用之后'],
-   生活种草型:['生活场景','产品出现','使用体验','推荐理由'],
-   好物测评型:['提出疑问','细节展示','实际测试','测评结论'],
-   多卖点型:['产品亮相','核心卖点一','核心卖点二','价值总结'],
-   教程攻略型:['成品展示','准备材料','操作步骤','最终成果']
+ const blueprints=[
+   {name:'原生场景展示',hint:'从日常需求到亲手操作',color:'#e3f1eb',ink:'#357c68',icon:'M4 11 12 4l8 7v9H4z M10 20v-6h4v6',example:'Ninja 冰淇淋机',link:'kid.shops/photo/7663622700761402654',
+    labels:['目标人群','使用场景','使用需求'],options:[[],[],['日常便利','操作教学','解决麻烦','意外用途','一物多用']],style:'UGC 手机随手拍',
+    guide:'以手机记录一件具体小事，人物行动贯穿始终。白底黑字口语短句，不摆拍。',
+    frames:[
+     ['日常引入','人物与使用环境','生活中景','从一个具体生活动作切入，商品自然入镜',true],
+     ['遇到问题','操作受阻的细节','第一人称俯拍','展示困扰发生的瞬间，不提前揭晓答案',false],
+     ['实际操作','手与商品关键部位','侧面局部特写','只演示一个可以确认的关键步骤',true],
+     ['使用体验','操作后的可见细节','贴近观察','聚焦使用者看到或拿到的东西，避开面板摆拍',true],
+     ['回到生活','正在使用的人','侧后方中景','回到开头的情境，用后续动作说明使用价值',true]]},
+   {name:'前后效果对比',hint:'相同条件下看清变化',color:'#e5efff',ink:'#4876b5',icon:'M4 5h16v14H4z M12 3v18 M7 9h2m6 6h2',example:'Uwant 布艺清洗机',link:'cozyhomesteam/photo/7663460944172829965',
+    labels:['对比对象','对比维度','素材依据'],options:[['同一物件','同一区域','同一操作任务'],['使用步骤','细节变化','整理状态','外观差异'],['操作示意','实拍素材说明']],style:'专业测评',
+    guide:'同机位、同光线、同一对象，以简短标注指引对照。只做示意，不伪造实拍、虚构功效或夸大差异。没有真实依据时仅对比操作步骤。',
+    frames:[
+     ['对比悬念','待解决的问题','固定角度近景','指出值得观察的一个细节，保留同一参照物',false],
+     ['初始状态','对比对象','固定机位','展示原来的状态和条件',false],
+     ['操作过程','产品与操作部位','侧面动作特写','交代使用方法，不遮挡关键区域',true],
+     ['对照观察','同一对比对象','与初始状态相同机位','展示可核实的变化，若为示意只展示不同的操作方式',false],
+     ['适用范围','使用环境与产品','环境中景','说明适用条件和选择建议，不承诺结果',true]]},
+   {name:'文字钩子种草',hint:'用一句话引出具体痛点',color:'#f0eaff',ink:'#7754b2',icon:'M4 5h16v12h-9l-5 4v-4H4z M8 10h8m-8 3h5',example:'Shark 扫地机器人',link:'ediedricks_/photo/7662265837134433567',
+    labels:['目标人群','钩子类型','核心痛点'],options:[[],['反常识','人物对话','悬念揭秘','避坑提醒','痛点共鸣','意外发现'],['操作繁琐','空间不足','选购困难','耗费精力','使用不便']],style:'美式社交媒体',
+    guide:'首图一句有悬念的短问或对白，字幕白底黑字避开面部。用后续画面回答问题，避免虚构价格、优惠、评价。',
+    frames:[
+     ['钩子开场','人物反应或异常线索','人物半身近景','用一个生活化反问引出悬念',false],
+     ['展开痛点','困扰发生的位置','第一人称细节','展示引发问题的具体动作',false],
+     ['答案揭晓','产品与使用者','斜侧中近景','把产品带入场景，回应首图疑问',true],
+     ['功能支撑','关键功能细节','局部特写','用真实可见的细节展示解决方法',true],
+     ['价值收尾','使用后的生活片段','人物中景','用行动揭晓开头悬念，给出适用建议',true]]},
+   {name:'社交送礼种草',hint:'从关系和心意讲到礼物',color:'#ffede4',ink:'#b5684a',icon:'M3 9h18v4H3z M5 13v8h14v-8 M12 9v12 M12 9C1 9 6 0 10 5L12 9C23 9 18 0 14 5z',example:'亲子填空礼物书',link:'larkinroad/photo/7709320854252899615',
+    labels:['送礼对象','送礼场合','情感诉求'],options:[['父母','伴侣','孩子','朋友','同事'],['生日','纪念日','圣诞节','母亲节','父亲节','日常惊喜'],['表达关心','实用贴心','制造惊喜','感谢陪伴','共同回忆']],style:'暖色生活氛围',
+    guide:'通过关系和细节传递情绪。暖调生活光，短句留白，不编造反馈、不杜撰包装配件。允许同视角下内容变化。',
+    frames:[
+     ['送给谁','送礼人与关系线索','生活中景','用一个物件或动作暗示送礼对象和心意',false],
+     ['为什么送','对方的日常需要','生活细节特写','用具体情境交代选择这份礼物的原因',false],
+     ['礼物揭晓','产品设计细节','手持或桌面俯拍','展示与需求相关的一个真实设计',true],
+     ['赠送时刻','交接礼物的双手','越肩近景','表现赠送或一起使用的瞬间',true],
+     ['情感收尾','礼物融入日常','温暖侧面中景','表现具体的陪伴或使用情境，点明为何适合',true]]}
+ ]
+ const albumPicks=new Set(),albumChoices=blueprints.map(()=>[[],[],[]])
+ let albumTab=0,albumStyle='',comparisonNotes='',albumProduct
+ const activeAlbums=()=>blueprints.filter(t=>albumPicks.has(t))
+ function framesFor(t,size){
+   const indices=({2:[0,2],3:[0,2,4],4:[0,1,2,4],5:[0,1,2,3,4]})[size].slice()
+   if(t===blueprints[1])indices.splice(0,size,...({2:[1,2],3:[1,2,3],4:[1,2,3,4],5:[0,1,2,3,4]})[size])
+   if(size===4&&t===blueprints[2])indices.splice(0,4,0,1,2,3)
+   if(size===2&&t===blueprints[1])return [t.frames[1],['操作对照','商品与同一对象','相同机位','用操作步骤对照原先做法',true]]
+   return indices.map(i=>t.frames[i])
  }
- for(const key of Object.keys(structures))field('structure').add(new Option(key,key))
+ function albumPanel(){
+   const panel=q('.albumPanel')
+   panel.replaceChildren()
+   if(albumProduct!==product?.id){
+     albumProduct=product?.id
+     comparisonNotes='';albumPicks.clear();albumChoices.forEach(r=>r.forEach(a=>a.length=0));albumStyle=''
+     const desc=(product?.name||'')+' '+(product?.benefit||'')
+     albumTab=/礼物|礼品|纪念|贺卡|毛绒/.test(desc)?3:/清洁|吸尘|收纳|去污/.test(desc)?1:/配件|数码|耳机/.test(desc)?2:0
+     albumPicks.add(blueprints[albumTab])
+   }
+   const heading=node('div','','row')
+   heading.append(node('h2','图文模板'),node('small','可多选 · 每组使用一个模板'))
+   heading.append(node('small','已选 '+albumPicks.size+' 项','end'))
+   const cards=node('div','','storyCards')
+   blueprints.forEach((t,i)=>{
+     const card=btn('',()=>{
+       if(albumPicks.has(t))albumPicks.delete(t)
+       else albumPicks.add(t)
+       albumTab=albumPicks.has(t)?i:Math.max(0,blueprints.indexOf(activeAlbums()[0]))
+       if(+field('count').value<albumPicks.size)field('count').value=albumPicks.size
+       summary()
+     })
+     card.setAttribute('aria-pressed',albumPicks.has(t))
+     card.style.setProperty('--tint',t.color);card.style.setProperty('--ink',t.ink)
+     card.innerHTML='<svg viewBox="0 0 24 24"><path d="'+t.icon+'"/></svg>'
+     card.append(node('strong',t.name),node('small',t.hint))
+     cards.append(card)
+   })
+   panel.append(heading,cards)
+   if(!albumPicks.size)return
+   const tabs=node('div','','row storyTabs')
+   activeAlbums().forEach(t=>{
+     const i=blueprints.indexOf(t),b=btn(t.name,()=>{albumTab=i;albumPanel()})
+     b.setAttribute('aria-pressed',albumTab===i);tabs.append(b)
+   })
+   const t=blueprints[albumTab]
+   const link=node('a',t.example+' · 查看原帖 ↗','end')
+   link.href='https://www.tiktok.com/@'+t.link;link.target='_blank';link.rel='noopener noreferrer'
+   tabs.append(link)
+   panel.append(tabs)
+   const flow=node('div','','storyFlow')
+   framesFor(t,+field('size').value).forEach(([label,subject,shot],i)=>{
+     const part=node('div');part.append(node('strong','0'+(i+1)+'  '+label),node('small',shot));part.title=subject;flow.append(part)
+   })
+   panel.append(flow)
+   const details=node('details','','storyOptions')
+   details.open=panel.dataset.open==='yes'
+   const opts=albumChoices[albumTab]
+   const title=node('summary','创作方向与风格 · '+(opts.some(a=>a.length)||albumStyle?'已自选':'智能匹配'))
+   details.append(title)
+   details.ontoggle=()=>{if(details.isConnected)panel.dataset.open=details.open?'yes':'no'}
+   const options=node('div','','storyFields')
+   t.labels.forEach((label,k)=>{
+     const area=node('div'),set=opts[k]
+     area.append(node('strong',label))
+     const choices=t.options[k].length?t.options[k]:[...groupDefaults(k),...presets[k]]
+     for(const option of new Set([...choices,...set])){
+       const b=btn(option,()=>{
+         if(set.includes(option))set.splice(set.indexOf(option),1)
+         else {if(label==='素材依据')set.length=0;set.push(option)}
+         summary()
+       })
+       b.setAttribute('aria-pressed',set.includes(option));area.append(b)
+     }
+     const custom=node('input');custom.placeholder='自定义，回车添加';custom.maxLength=50
+     custom.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&custom.value.trim()){
+       e.preventDefault();if(!set.includes(custom.value.trim()))set.push(custom.value.trim());summary()
+     }}
+     if(label!=='素材依据')area.append(custom)
+     if(label==='素材依据'&&set.includes('实拍素材说明')){
+       const notes=node('textarea')
+       notes.placeholder='填写实拍条件与可核实变化，留空仅演示操作步骤'
+       notes.maxLength=300;notes.value=comparisonNotes;notes.oninput=()=>comparisonNotes=notes.value
+       area.append(notes)
+     }
+     options.append(area)
+   })
+   details.append(options)
+   const style=node('select'),styleLabel=node('label','全部模板视觉风格 ')
+   style.add(new Option('智能匹配',''))
+   eligible(2).forEach(x=>style.add(new Option(x.name,x.name)))
+   style.value=albumStyle;style.onchange=()=>{albumStyle=style.value;summary()}
+   styleLabel.append(style);details.append(styleLabel)
+   panel.append(details)
+ }
  const counts={album:1,single:4,movie:4}
  const isAlbum=()=>kind==='image'&&field('layout').value==='album'
  const hasAI=document.documentElement.dataset.scriptAi==='1'
@@ -161,6 +284,14 @@ if(can('topics'))(function(){
  function summary(){
    q('.refCount').textContent=photoCount?'自动使用'+(refLimit()===photoCount?'全部 ':'前 ')+refLimit()+' 张产品图作为参考':''
 
+   const album=isAlbum()
+   q('.strategyPanel').hidden=album
+   q('.albumPanel').hidden=!album||!product
+   q('.combination').hidden=field('mode').parentElement.hidden=album
+   if(album&&product){
+     q('.refCount').textContent='按分镜匹配产品主图，预览时可逐张调整'
+     albumPanel()
+   }
    const sets=groups(),total=sets.reduce((a,b)=>a*b.length,1)
    q('.topicSummary').replaceChildren(...order.map(i=>{
      const name=dimensions[i]
@@ -170,7 +301,7 @@ if(can('topics'))(function(){
      el.classList.toggle('needsChoice',core.includes(i)&&!current.length)
      return el
    }))
-   const all=field('mode').value==='all'
+   const all=!album&&field('mode').value==='all'
    const counter=field('count'),unit=kind==='movie'?'movie':field('layout').value
    if(counter.dataset.unit!==unit||counter.disabled&&!all)counter.value=counts[unit]
    counter.dataset.unit=unit
@@ -178,17 +309,21 @@ if(can('topics'))(function(){
    field('count').disabled=all
    for(const b of root.querySelectorAll('.topicQuantity button'))b.disabled=all
    if(all)field('count').value=total
-   const needs=missing()
+   const needs=album?[]:missing()
    q('.planBtn').disabled=!!needs.length||!product||!photoCount
    const n=Number(field('count').value)
    const distribution=n>total?'用完组合后重复搭配，变换开场':all?'每种组合各一条':'每条使用不同组合'
    q('.topicTip').textContent=!product?'请先选择产品':needs.length?'请选择'+needs.map(i=>dimensions[i]).join('、'):!Number.isInteger(n)||n<1||n>30?'每批支持 1–30 条任务':total+' 种组合 · '+n+' 条任务'+(isAdmin?' · 生成预计 '+cost(n)+' 积分':'')+'。'+(total===1&&n>1?'同一组合，变化开场或侧重点':distribution)
-   const album=isAlbum(),size=+field('size').value
+   const size=+field('size').value
    q('.albumOptions').hidden=!album
    q('.topicQuantity').firstChild.nodeValue=album?'图集数量':'任务数量'
    counter.setAttribute('aria-label',album?'图集数量':'任务数量')
    if(album&&product&&!needs.length&&Number.isInteger(n)&&n>=1&&n<=30)
-     q('.topicTip').textContent=total+' 种组合 · '+n+' 组图集 · 共 '+n*size+' 张'+(isAdmin?' · 预计 '+cost(n*size)+' 积分':'')
+     q('.topicTip').textContent=activeAlbums().map((t,i)=>t.name+' × '+(Math.floor(n/albumPicks.size)+(i<n%albumPicks.size?1:0))).join('、')+' · '+n+' 组图集 · 共 '+n*size+' 张'+(isAdmin?' · 预计 '+cost(n*size)+' 积分':'')
+   if(album&&product&&(!albumPicks.size||n<albumPicks.size)){
+     q('.topicTip').textContent=albumPicks.size?'图集数量至少为 '+albumPicks.size+' 组':'请至少选择一个图文模板'
+     q('.planBtn').disabled=true
+   }
    q('.topicMovie').hidden=kind==='image'
    q('.topicImage').hidden=kind!=='image'
    q('.topicTip').classList.toggle('incomplete',!product||!!needs.length)
@@ -249,7 +384,7 @@ if(can('topics'))(function(){
  }
  function edit(item){
    const modal=node('dialog')
-   modal.innerHTML='<h2></h2><small>仅修改你的选题库</small><label>名称<input maxlength="60"></label><label>提示词框架<textarea maxlength="300" placeholder="描述这个方向如何呈现产品、人群和场景"></textarea></label><label>适用类型<select><option value="both">图文和视频</option><option value="image">仅图文</option><option value="movie">仅视频</option></select></label><p role="alert"></p><div class="row"></div>'
+   modal.innerHTML='<h2></h2><small>仅修改你的创作中心</small><label>名称<input maxlength="60"></label><label>提示词框架<textarea maxlength="300" placeholder="描述这个方向如何呈现产品、人群和场景"></textarea></label><label>适用类型<select><option value="both">图文和视频</option><option value="image">仅图文</option><option value="movie">仅视频</option></select></label><p role="alert"></p><div class="row"></div>'
    const [title,input,desc,scope,error,bar]=modal.querySelectorAll('h2,input,textarea,select,p,.row')
    title.textContent=(item?'编辑':'新增')+names[tab]
    input.value=item?.name||'';desc.value=item?.desc||'';scope.value=item?.kind||'both'
@@ -334,10 +469,11 @@ if(can('topics'))(function(){
    const p=product,n=+field('count').value,mode=field('mode').value,variant=field('variant').value,duration=+field('duration').value
    const refs=Array.from({length:refLimit()},(_,i)=>i)
    if(!p)throw Error('请先选择产品')
-   if(missing().length)throw Error('请补全核心策略')
+   if(!isAlbum()&&missing().length)throw Error('请补全核心策略')
    if(!Number.isInteger(n)||n<1||n>30)throw Error('每批 1–30 条，请缩小勾选范围或调整数量')
    if(kind==='movie'&&(!Number.isInteger(duration)||duration<4||duration>15))throw Error('请输入 4–15 秒的整数时长')
    if(!refs.length)throw Error('请先确认产品图片已加载')
+   if(isAlbum())return planAlbums(p,n,refs,useAI)
    if(tags.length!==2)throw Error('请等人群和场景加载完成')
    const sets=groups(),total=sets.reduce((a,x)=>a*x.length,1)
    if(!total)throw Error('请为每个维度保留至少一个可用模板')
@@ -419,20 +555,43 @@ if(can('topics'))(function(){
        '参考图仅用于识别产品本体，保持真实外形、比例、颜色、结构与标识。重新搭建环境，禁止沿用参考图底图、道具摆放、构图、广告文字、边框和拼贴版式。不虚构功能、数据或证言。'].join('\n')
      rows.push({topic:a.name,format:b.name,style:c.name,people,scene,prompt,key})
    }
-   if(isAlbum())return reviewAlbums({product:p.id,edited:p.edited,kind,refs,batch:crypto.randomUUID()},rows,p.name,useAI)
    review({product:p.id,edited:p.edited,kind,refs,variant,duration,batch:crypto.randomUUID(),rows},p.name,useAI,i=>design(offset+i),i=>story(offset+i))
  }
- function reviewAlbums(data,rows,name,useAI){
-   const size=+field('size').value
-   const groups=rows.map((row,i)=>{
-     const match=['反常识|反转','痛点|困扰','人群','对比','生活|种草','测评','卖点','教程|攻略'].findIndex(x=>new RegExp(x).test(row.topic))
-     const structure=field('structure').value||Object.keys(structures)[match<0?i%8:match]
-     const [a,b,c,d]=structures[structure]
-     const roles=({2:[a,d],3:[a,c,d],4:[a,b,c,d],5:[a,b,c,'细节特写',d]})[size]
-     const shots=['侧前方近景','手部交互特写','俯拍操作细节','侧面近拍使用结果','正面近拍成品和产品']
-     return {row,structure,roles,selected:!useAI,ready:false,error:'',theme:row.topic,title:'',caption:'',tags:'',
-       prompts:roles.map((v,j)=>row.prompt.split('\n画面设计：')[0]+'\n本图只表现「'+v+'」，'+shots[j]+'。保持全组人物、服装、背景、光线一致，仅参考产品外观，不照搬底图。')}
+ function planAlbums(p,n,refs,useAI){
+   const size=+field('size').value,templates=activeAlbums()
+   if(!templates.length||n<templates.length)throw Error('请为每个选中模板至少分配一组')
+   const groups=Array.from({length:n},(_,i)=>{
+     const t=templates[i%templates.length],round=Math.floor(i/templates.length)
+     const choices=albumChoices[blueprints.indexOf(t)]
+     const values=t.labels.map((label,k)=>{
+       const selected=choices[k]
+       if(label==='素材依据')return selected.includes('实拍素材说明')&&comparisonNotes.trim()?'实拍素材说明':'操作示意'
+       const defaults=label==='目标人群'?groupDefaults(0):label==='使用场景'?groupDefaults(1):[]
+       const items=selected.length?selected:defaults
+       return items.length?items[round%items.length].slice(0,60):'按产品智能匹配'
+     })
+     const style=albumStyle||t.style,frames=framesFor(t,size)
+     const roles=frames.map(f=>f[0])
+     const shots=frames.map(([,subject,shot,action,useRef])=>({subject,shot,action,useRef,scale:!useRef?'不出镜':/特写|局部/.test(shot)?'仅关键部位入镜':/中景/.test(shot)?'自然融入环境':'按动作自然取景'}))
+     const prompt=[
+       '产品：'+p.name+'。已知卖点：'+(p.benefit||'未提供'),
+       '市场：'+field('market').value+'。语言：'+field('lang').value+'。风格：'+style,
+       t.name+'。'+t.labels.map((label,k)=>label+'：'+values[k]).join('。'),
+       values[2]==='实拍素材说明'?'用户提供的观察记录：'+comparisonNotes.trim():'',
+       t.guide,'未指定的方向结合产品自行确定。本模板第 '+(round+1)+' 组，请变化开场和事件。'
+     ].filter(Boolean).join('\n')
+     const row={topic:t.name,format:t.name,style,people:t===blueprints[1]?'按产品智能匹配':values[0],
+       scene:t===blueprints[0]||t===blueprints[3]?values[1]:'按产品智能匹配',key:JSON.stringify([t.name,values,style,round]),prompt}
+     return {row,structure:t.name,labels:t.labels,values,roles,shots,selected:!useAI,ready:false,error:'',theme:t.name,
+       title:'',caption:'',tags:'',visual:'',headlines:roles.map(()=>''),prompts:shots.map(v=>prompt+'\n'+v.action)}
    })
+   reviewAlbums({product:p.id,edited:p.edited,kind:'image',refs,batch:crypto.randomUUID()},groups,p.name,useAI,size)
+ }
+ function frameBrief(g,j){
+   const s=g.shots[j]
+   return [g.roles[j],s.subject,s.shot,'商品占比：'+s.scale,s.useRef?'主图仅参考商品外观，不复刻构图':'不使用参考图'].join(' · ')
+ }
+ function reviewAlbums(data,groups,name,useAI,size){
    const modal=node('dialog','','topicReview albumReview'),heading=node('div','','row'),list=node('div','','draftList')
    const cancel=btn('返回调整',()=>modal.close()),footer=node('div','','draftFooter'),total=node('strong'),status=node('small'),error=node('p')
    const submit=node('button','','primary')
@@ -447,9 +606,8 @@ if(can('topics'))(function(){
    const selected=()=>groups.filter(g=>g.selected)
    status.setAttribute('role','status')
    function strategy(g){
-     const {people,topic,scene,format,style}=g.row
      const line=node('div','','albumStrategy')
-     for(const [label,value] of [['目标人群',people],['选题方向',topic],['使用场景',scene],['展示形式',format],['视觉风格',style]]){
+     for(const [label,value] of [['图文模板',g.structure],...g.labels.map((label,k)=>[label,g.values[k]]),['视觉风格',g.row.style]]){
        const item=node('span')
        item.append(node('small',label),node('strong',value))
        line.append(item)
@@ -508,7 +666,16 @@ if(can('topics'))(function(){
          const grid=node('div','','albumGrid')
          grid.style.gridTemplateColumns='repeat('+size+',minmax(0,1fr))'
          g.roles.forEach((role,j)=>{
-           const cell=input(g.prompts,j,(j+1)+' · '+role,3000,true)
+           const cell=node('div','','storyFrame'),shot=g.shots[j]
+           const toggle=node('input'),label=node('label','使用产品主图','frameRef')
+           toggle.type='checkbox';toggle.checked=shot.useRef;label.prepend(toggle)
+           const scale=input(shot,'scale','商品占比',40)
+           toggle.onchange=()=>{
+             shot.useRef=toggle.checked
+             if(toggle.checked&&shot.scale==='不出镜')scale.lastChild.value=shot.scale='自然入镜'
+           }
+           cell.append(node('strong',(j+1)+' · '+role),input(shot,'subject','画面主体',60),input(shot,'shot','镜头',60),scale,label,
+             input(g.headlines,j,'画面短句',120),input(g.prompts,j,'描述词',2200,true))
            if(hasAI)cell.append(btn('重写这一张',()=>generate([g],j)))
            grid.append(cell)
          })
@@ -529,10 +696,10 @@ if(can('topics'))(function(){
        status.textContent='正在生成第 '+(groups.indexOf(g)+1)+' 组的'+(index==null?size+' 条描述词':'第 '+(index+1)+' 条描述词')+'…'+(targets.length>1?'（'+(targets.indexOf(g)+1)+' / '+targets.length+' 组）':'')
        try{
          const avoid=groups.filter(x=>x.ready).map(x=>x.theme)
-         const brief=g.row.prompt+(index==null?'':'\n保持主题和视觉设定，改写第'+(index+1)+'张。'+g.theme+' '+(g.visual||'')+' 原稿：'+g.prompts[index].slice(0,500))
+         const brief=g.shots.map((s,j)=>frameBrief(g,j)+'。'+s.action).join('\n')+(index==null?'':'\n保持主题和视觉设定，改写第'+(index+1)+'张。'+g.theme+' '+(g.visual||'')+' 原稿：'+g.prompts[index].slice(0,500))
          const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid:index==null?avoid:[]})
          if(index==null)Object.assign(g,out,{ready:true,selected:true})
-         else g.prompts[index]=out.prompts[index]
+         else {g.prompts[index]=out.prompts[index];g.headlines[index]=out.headlines?.[index]||''}
          g.error='';done++
        }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}
      }
@@ -541,7 +708,14 @@ if(can('topics'))(function(){
    }
    submit.onclick=async()=>{
      if(busy||!selected().length)return
-     const rows=selected().map(({row,theme,roles,title,caption,tags,prompts})=>({...row,album:{theme,roles,title,caption,tags,prompts}}))
+     const rows=selected().map(g=>{
+       const {row,theme,roles,title,caption,tags}=g
+       const prompts=g.prompts.map((v,j)=>v.trim()?[
+         '竖版 9:16。以本页分镜为准：'+frameBrief(g,j),g.visual,v.trim(),
+         g.headlines[j].trim()?'画面文案仅写「'+g.headlines[j].trim()+'」':''
+       ].filter(Boolean).join('\n'):'')
+       return {...row,album:{theme,roles,title,caption,tags,prompts,useRefs:g.shots.map(s=>s.useRef)}}
+     })
      if(rows.some(r=>r.album.prompts.some(v=>!v.trim()||v.length>3000))){error.textContent='请检查每张描述词，不能为空或超过 3000 字';return}
      const payload={...data,rows:rows.map(({prompt,...row})=>row)}
      if(new Blob([JSON.stringify(payload)]).size>=480000){error.textContent='本批文字过多，请减少勾选组数';return}
@@ -798,7 +972,7 @@ if(can('topics'))(function(){
      if(!data.rows.length){
        const empty=node('section','','qEmpty')
        empty.append(node('h2',queueFilter==='total'?'还没有批量任务':'暂无符合条件的批次'))
-       const link=node('a','前往选题库 →');link.href='#topics';empty.append(link);entries.append(empty)
+       const link=node('a','前往创作中心 →');link.href='#topics';empty.append(link);entries.append(empty)
      }
      const prev=btn('上一页',()=>{page--;load()}),next=btn('下一页',()=>{page++;load()})
      prev.disabled=page===1;next.disabled=!data.more

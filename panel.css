@@ -538,3 +538,31 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .albumStrategy strong{font-size:14px;font-weight:500}
 .albumImport{margin:14px 0;color:var(--accent)}
 .albumImport button{margin-top:8px}
+
+.topicLayout [hidden]{display:none!important}
+.storyCards,.storyFlow{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:10px;margin:16px 0}
+.storyCards button{display:grid;gap:7px;position:relative;text-align:left;padding:14px 11px;color:var(--ink);border-radius:12px;white-space:normal}
+.storyCards button:hover,.storyCards button[aria-pressed=true]{background:var(--tint);border-color:var(--ink)}
+.storyCards button[aria-pressed=true]:after{content:'✓';position:absolute;right:10px;top:10px;border-radius:50%;background:var(--ink);color:white;width:20px;text-align:center;line-height:20px}
+.storyCards svg{width:32px;height:32px;padding:5px;background:var(--tint);border-radius:8px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.storyCards strong{font-size:16px}
+.storyCards small,.storyFlow small{font-size:12px;font-weight:400;color:#596685}
+.storyTabs{border-top:1px solid var(--line);padding-top:14px;gap:5px;flex-wrap:wrap}
+.storyTabs a{font-size:13px}
+.storyTabs button,.storyFields button{font-size:13px;padding:6px 9px}
+.storyTabs button[aria-pressed=true],.storyFields button[aria-pressed=true]{background:#edeaff;color:#5544b5;border-color:#b8b3fc}
+.storyFlow{background:#f4f6fc;border-radius:10px;padding:14px 0;gap:0}
+.storyFlow div{padding:0 11px;display:grid;gap:5px;font-size:13px}
+.storyFlow div+div{border-left:1px solid #dce2f4}
+.storyOptions{font-size:14px}
+.storyOptions summary{cursor:pointer;color:#5043a8;font-weight:600}
+.storyFields>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:15px 0}
+.storyFields strong{width:100%}
+.storyFields input{width:166px;font-size:13px;padding:6px}
+.storyFields textarea{width:100%}
+.storyOptions select{width:200px;margin-left:10px}
+.storyFrame{min-width:0;padding:12px;background:#f5f7fc;border-radius:12px;font-size:14px}
+.storyFrame label{margin-top:8px;min-width:0;gap:3px}
+.storyFrame label.frameRef{display:flex;align-items:center;gap:7px}
+.storyFrame input:not([type=checkbox]){min-width:0;font-size:13px;padding:7px}
+.albumReview .draftList .storyFrame textarea{width:100%;height:150px}

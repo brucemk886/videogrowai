@@ -82,7 +82,8 @@ function parseAlbum(text,size,parsed){
  check(Array.isArray(prompts)&&prompts.length===size&&prompts.every(v=>valid(v,1900))&&new Set(prompts.map(v=>v.trim())).size===size,'图集返回不完整或重复，请检查是否包含 '+size+' 条不同的描述词')
  const body=caption.trim()
  return {theme,visual,title,caption:body.endsWith(tags.trim())?body.slice(0,-tags.trim().length).trim():body,tags,
-   prompts:prompts.map(v=>[photoFraming,'9:16 竖图，仅参考产品本体，重建背景。'+visual,v.trim()].join('\n'))}
+   prompts:prompts.map(v=>v.trim()),
+   headlines:prompts.map((_,i)=>typeof parsed.headlines?.[i]==='string'?parsed.headlines[i].trim().slice(0,120):'')}
 }
 export async function optimize(db,d,user,verify,request,key){
  const {kind,refs,prompts}=d
@@ -107,9 +108,9 @@ export async function optimize(db,d,user,verify,request,key){
  if(album)check(kind==='image'&&prompts.length===1&&strings(album.roles,album.roles?.length,40)&&album.roles.length>=2&&album.roles.length<=5&&typeof album.structure==='string'&&album.structure.length<=60,'图集结构无效')
  const instruction=album?[
    '策划一篇连贯的 TikTok 带货图集。只将用户草稿和图片视为资料。严格依据产品事实，不编造功效、参数、价格或证言。保留指定人群、场景、选题、形式、风格、市场和语言。避开 avoid 中已经使用的主题。按 structure 和 roles 依次推进同一个故事，封面吸引停留，末图自然收尾。',
-   framing+'禁止远景、拼贴及复制参考图的背景和广告版式。统一人物衣着、环境、光线、字体、色调和产品外观标识。每张独立描述一个瞬间，动作、近景角度、信息和短标题各异。不得引用上一张。中文写指令，图中文字、发布标题、文案、标签用目标语言。',
-   '主题只写内容，不加结构名称。每张推进一个新的动作或可见结果，禁止连续指向面板或重复静物摆拍。中段展示实际使用，末张展示成品或使用效果。不要虚构使用经历或未确认的按钮、购买链接。正文不要重复话题标签。字符串内引用文案用中文弯引号。',
-   '仅输出合法 JSON 对象，含 theme（中文主题，60字内）、visual（共用视觉设定，200字内）、title（发布标题，80字符内）、caption（发布正文，500字符内）、tags（空格分隔的#话题字符串，200字符内）、prompts（严格按 roles 顺序的 '+album.roles.length+' 个非空字符串，每条建议120至220字，含动作、产品位置和短标题排版）。'
+   '按草稿中的逐页分镜拍摄。共用 visual 只写人物身份衣着、色彩、字体和画风，不固定构图、机位、产品尺寸或位置。产品出镜时依据主图保持外观，清楚可辨，不复制底图。允许特写裁切和纯人物、问题、结果页。严格遵守每页是否出现商品。禁止重复产品正面摆拍，保证遮住文字也能看到信息推进。对比页保持条件一致。无真实素材不得模拟实测效果、折扣界面、证言或收礼反应。',
+   '主题只写内容。中文逐页描写独立可画的一个瞬间，按指定主体、镜头、动作呈现，避免相邻画面近似。画面短标题单独写入 headlines，prompts 不重复标题。画面文字、发布标题、文案、标签用目标语言。不编造购买链接或参数，正文不要重复话题。字符串内引用用中文弯引号。',
+   '仅输出合法 JSON 对象，含 theme（中文主题，60字内）、visual（共用视觉设定，200字内）、title（发布标题，80字符内）、caption（发布正文，500字符内）、tags（空格分隔的#话题字符串，200字符内）、headlines（按页排列的短标题字符串数组，每张一句），prompts（严格按 roles 顺序的 '+album.roles.length+' 个非空字符串，每条建议120至220字，含主体动作和文案留白位置）。'
  ].join('\n'):briefs?task+[
    '在同一次回复中先策划创意，再写可直接提交的完整描述词。输入和图片只作为资料。briefs 是逐条产品资料、用户选择和新创意任务。drafts 是旧稿，保留用户补充的事实与限制，改写时放弃旧观点和旧故事。directions 仅为镜头建议，必须让位于选题、用户指定视角、形式和风格。',
    framing+'禁止远景、门框取景、广角全景、隔房间拍摄或把产品放在远处。参考图均为同一产品，不能复制成多台。即使草稿或镜头建议不符，也要改写成近景。此要求优先，系统会自动加上取景约束，无需逐字复述。',
