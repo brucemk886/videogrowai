@@ -53,18 +53,23 @@ export async function optimize(db,d,user,verify,request,key){
  content.push({type:'text',text:JSON.stringify({drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})})
  const maxTokens=album?8192:2048+prompts.length*2048
  const body=JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})
- const deadline=Date.now()+90000
+ // Each explicit failure releases the next attempt, even if Kie took a minute to respond.
  let response,data,code,attempt=0
  // Never replay an ambiguous timeout, a billed response, or a partial result.
  for(;;){
    await verify()
    const fallback=attempt===2
-   response=await request(fallback?fallbackEndpoint:endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(Math.max(1,deadline-Date.now())),
+   const started=Date.now()
+   response=await request(fallback?fallbackEndpoint:endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
      headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body:fallback?claudeBody(photo,instruction,content[1].text,maxTokens):body
    }).catch(()=>{throw Error('连接描述词服务超时或失败，请先核对用量，避免重复扣费')})
    data=await response.json().catch(()=>null)
    code=response.ok?Number(data?.error?.code??data?.code):response.status
-   if(fallback||d.retry===false||!retryableNetworkError(code,data)||deadline-Date.now()<32000)break
+   const retry=!fallback&&d.retry!==false&&retryableNetworkError(code,data)
+   if(attempt||!response.ok||data?.error||code>=400){
+     console.info('prompt-attempt',{attempt:attempt+1,status:response.status,code:Number.isFinite(code)?code:null,elapsedMs:Date.now()-started,retry})
+   }
+   if(!retry)break
    attempt++
    if(attempt===1)await new Promise(resolve=>setTimeout(resolve,2000))
  }

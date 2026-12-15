@@ -122,3 +122,26 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
    assert.equal(bodies.length,1)
  }
 })
+
+test('two late network errors still give the fallback its own full timeout',async t=>{
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ db.exec(productSchema)
+ db.prepare("INSERT INTO products(id,name,photo,edited) VALUES('p','杯',?,1)").run(JSON.stringify([{photo:'data:image/jpeg;base64,/9j/AA=='}]))
+ let now=Date.now()
+ t.mock.method(Date,'now',()=>now)
+ const times=[],urls=[]
+ const timeout=AbortSignal.timeout.bind(AbortSignal)
+ t.mock.method(AbortSignal,'timeout',ms=>{times.push(ms);return timeout(ms)})
+ const service=studioService(db,async url=>{
+   urls.push(url)
+   now+=61000
+   if(urls.length<=2)return Response.json({code:500,msg:'Network error, please try again later.',credits_consumed:0})
+   return Response.json({content:[{type:'text',text:'{"prompts":["ok"]}'}],stop_reason:'end_turn'})
+ },{},'mock')
+ const out=await service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{})
+ assert.deepEqual(out.prompts,['ok'])
+ assert.deepEqual(times,[90000,90000,90000])
+ assert.equal(urls[0],urls[1])
+ assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
+})
