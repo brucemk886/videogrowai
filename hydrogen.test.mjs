@@ -67,31 +67,47 @@ test('Hydrogen uses authorized product photos and returns only complete batches'
    await assert.rejects(fail('/studio/batch-prompts',payload,user,async()=>{}),pattern)
  }
 })
-test('only retry failed Kie network responses once, preserve the original request and never retry ambiguous charges',async t=>{
+test('retry primary once then switch once to Claude, never retry ambiguous charges',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
  db.prepare("INSERT INTO products(id,name,photo,edited) VALUES('p','杯',?,1)").run(JSON.stringify([{photo:'data:image/jpeg;base64,/9j/AA=='}]))
  const run=async (response,options={})=>{
-   const bodies=[]
+   const bodies=[],urls=[]
    const service=studioService(db,async(url,req)=>{
-     bodies.push(req.body)
-     if(bodies.length>2)throw Error('extra request')
+     urls.push(url);bodies.push(req.body)
+     if(bodies.length>3)throw Error('extra request')
      return response(bodies.length)
    },{},'mock')
    const result=service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test'],...options},{role:'admin'},async()=>{})
-   return {bodies,result}
+   return {bodies,urls,result}
  }
  const failure=()=>Response.json({code:500,msg:'Network error, please try again later.'})
  const cases=await Promise.all([
    run(i=>i===1?failure():Response.json({choices:[{message:{content:'{"prompts":["ok"]}'}}]})),
-   run(()=>Response.json({error:{message:'Network error'}},{status:500}))
+   run(()=>Response.json({error:{message:'Network error'}},{status:500})),
+   run(i=>i<3?failure():Response.json({content:[{type:'thinking',thinking:'ignore'},{type:'text',text:JSON.stringify({
+     theme:'早餐',visual:'厨房',title:'Breakfast',caption:'Morning',tags:'#home',prompts:['a','b','c','d']
+   })}],stop_reason:'end_turn'}),{album:{structure:'反常识',roles:['封面','反转','验证','收尾']},briefs:['test']}),
+   run(i=>i===2?Response.json({code:500,credits_consumed:2,msg:'Network error'}):failure())
  ])
- const [ok,err]=await Promise.allSettled(cases.map(v=>v.result))
+ const [ok,err,album,billed]=await Promise.allSettled(cases.map(v=>v.result))
  assert.deepEqual(ok.value.prompts,['ok'])
- assert.match(err.reason.message,/已自动重试一次/)
- for(const {bodies} of cases){
-   assert.equal(bodies.length,2)
+ assert.match(err.reason.message,/备用服务/)
+ assert.equal(album.value.prompts.length,4)
+ assert.equal(album.value.title,'Breakfast')
+ assert.equal(billed.status,'rejected')
+ assert.deepEqual(cases.map(v=>v.bodies.length),[2,3,3,2])
+ for(const {bodies,urls} of cases){
+   if(bodies.length===3){
+     assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
+     const payload=JSON.parse(bodies[2]),primary=JSON.parse(bodies[0])
+     assert.equal(payload.model,'claude-sonnet-5-5')
+     assert.equal(payload.system,primary.messages[0].content)
+     assert.deepEqual(payload.messages[0].content[0].source,{type:'base64',media_type:'image/jpeg',data:'/9j/AA=='})
+     assert.equal(payload.messages[0].content[1].text,primary.messages[1].content[1].text)
+   }
+   assert.equal(urls[0],urls[1])
    assert.equal(bodies[0],bodies[1])
  }
  for(const [response,options] of [

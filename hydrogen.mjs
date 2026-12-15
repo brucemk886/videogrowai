@@ -2,9 +2,19 @@ import {allowed,permit} from './permissions.mjs'
 import {products} from './products.mjs'
 
 const endpoint='https://api.kie.ai/gemini-4-hydrogen-openai/v1/chat/completions'
+const fallbackEndpoint='https://api.kie.ai/claude/v1/messages'
+function claudeBody(photo,system,text,max_tokens){
+ const image=/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/i.exec(photo)
+ check(image,'主图格式无效，请重新上传')
+ const content=[
+   {type:'image',source:{type:'base64',media_type:image[1],data:image[2]}},
+   {type:'text',text}
+ ]
+ return JSON.stringify({model:'claude-sonnet-5-5',system,messages:[{role:'user',content}],stream:false,thinkingFlag:false,max_tokens})
+}
 function check(ok,msg){if(!ok)throw Error(msg)}
 function retryableNetworkError(code,data){
- if(code!==500||!data||data.choices?.length||data.candidates?.length)return false
+ if(![500,502,503].includes(code)||!data||data.choices?.length||data.candidates?.length||data.content?.length||data.usage?.output_tokens>0)return false
  const costs=[data.credits_consumed,data.data?.credits_consumed,data.error?.credits_consumed,data.usage?.cost,data.cost]
  if(costs.some(v=>v!=null&&Number(v)!==0))return false
  const reason=[data.msg,data.message,data.error?.message,data.error,data.data?.msg,data.data?.message].filter(x=>typeof x==='string').join(' ')
@@ -41,28 +51,30 @@ export async function optimize(db,d,user,verify,request,key){
  ].join('\n'):base
  if(directions!==undefined)check(Array.isArray(directions)&&directions.length===prompts.length&&directions.every(x=>typeof x==='string'&&x.trim()&&x.length<=400),'请重新选择画面设计')
  content.push({type:'text',text:JSON.stringify({drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})})
- const body=JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:album?8192:2048+prompts.length*2048})
+ const maxTokens=album?8192:2048+prompts.length*2048
+ const body=JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})
  const deadline=Date.now()+90000
- let response,data,code,retried=false
+ let response,data,code,attempt=0
  // Never replay an ambiguous timeout, a billed response, or a partial result.
  for(;;){
    await verify()
-   response=await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(Math.max(1,deadline-Date.now())),
-     headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body
+   const fallback=attempt===2
+   response=await request(fallback?fallbackEndpoint:endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(Math.max(1,deadline-Date.now())),
+     headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body:fallback?claudeBody(photo,instruction,content[1].text,maxTokens):body
    }).catch(()=>{throw Error('连接描述词服务超时或失败，请先核对用量，避免重复扣费')})
    data=await response.json().catch(()=>null)
    code=response.ok?Number(data?.error?.code??data?.code):response.status
-   if(retried||d.retry===false||!retryableNetworkError(code,data)||deadline-Date.now()<32000)break
-   retried=true
-   await new Promise(resolve=>setTimeout(resolve,2000))
+   if(fallback||d.retry===false||!retryableNetworkError(code,data)||deadline-Date.now()<32000)break
+   attempt++
+   if(attempt===1)await new Promise(resolve=>setTimeout(resolve,2000))
  }
  if(!response.ok||data?.error||code>=400){
    const reason=({400:'请求参数异常，请检查主图和描述词',401:'密钥验证失败，请联系管理员',402:'可用额度不足，请联系管理员',403:'请求被拒绝，请管理员检查访问权限',413:'主图过大，请压缩后重试',422:'无法处理主图或描述词',429:'请求过于频繁，请稍后再试',500:retryableNetworkError(code,data)?'网络异常，请稍后重试':'服务异常，请先核对用量',502:'上游网关异常',503:'上游服务繁忙',504:'上游响应超时，请先核对用量'})[code]
-   throw Error((retried?'已自动重试一次，':'')+'描述词生成失败'+(Number.isInteger(code)&&code>=400&&code<=599?'（'+code+'）':'')+'，'+(reason||'服务返回异常，请先核对用量'))
+   throw Error((attempt===2?'备用服务也未成功，':attempt===1?'已自动重试一次，':'')+'描述词生成失败'+(Number.isInteger(code)&&code>=400&&code<=599?'（'+code+'）':'')+'，'+(reason||'服务返回异常，请先核对用量'))
  }
  check(data,'描述词服务响应不完整，请先核对用量')
- check(!['length','MAX_TOKENS'].includes(data.choices?.[0]?.finish_reason??data.candidates?.[0]?.finishReason),'描述词超出输出长度，请减少任务数量后再试')
- const raw=data?.choices?.[0]?.message?.content??data?.candidates?.[0]?.content?.parts?.filter(p=>!p.thought)
+ check(!['length','MAX_TOKENS','max_tokens'].includes(data.stop_reason??data.choices?.[0]?.finish_reason??data.candidates?.[0]?.finishReason),'描述词超出输出长度，请减少任务数量后再试')
+ const raw=attempt===2?(Array.isArray(data.content)?data.content.filter(v=>v?.type==='text'):data.content):data?.choices?.[0]?.message?.content??data?.candidates?.[0]?.content?.parts?.filter(p=>!p.thought)
  const text=Array.isArray(raw)?raw.map(v=>v?.text||'').join(''):raw
  check(typeof text==='string','描述词服务未返回有效内容，请核对模型配置')
  let out,ideas,parsed
