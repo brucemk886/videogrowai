@@ -1,11 +1,47 @@
 import {allowed,permit} from './permissions.mjs'
 import {products} from './products.mjs'
 
-const endpoint='https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions'
+const nativeEndpoint='https://api.kie.ai/gemini/v1/models/gemini-4-neon:streamGenerateContent'
+const compatibleEndpoint='https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions'
 const fallbackEndpoint='https://api.kie.ai/claude/v1/messages'
-function claudeBody(photo,system,text,max_tokens){
+function photoData(photo){
  const image=/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/i.exec(photo)
  check(image,'主图格式无效，请重新上传')
+ return image
+}
+function nativeBody(photo,system,text,maxOutputTokens){
+ const [,mimeType,data]=photoData(photo)
+ return JSON.stringify({stream:true,systemInstruction:{parts:[{text:system}]},
+   contents:[{role:'user',parts:[{inlineData:{mimeType,data}},{text}]}],
+   generationConfig:{maxOutputTokens,thinkingConfig:{includeThoughts:false,thinkingLevel:'low'}}})
+}
+async function nativeResult(response){
+ // Kie can send a JSON error even with HTTP 200. A successful stream ends with usage and [DONE].
+ const raw=(await response.text()).trim()
+ if(!/^data:/m.test(raw))return JSON.parse(raw)
+ const parts=[]
+ let finishReason,credits_consumed,usageMetadata
+ for(const line of raw.split(/\r?\n/)){
+   if(!line.startsWith('data:'))continue
+   const chunk=line.slice(5).trim()
+   if(chunk==='[DONE]')break
+   if(!chunk)continue
+   const event=JSON.parse(chunk)
+   const candidate=event.candidates?.[0]
+   for(const part of candidate?.content?.parts??[]){
+     if(!part.thought&&typeof part.text==='string')parts.push({text:part.text})
+   }
+   finishReason=candidate?.finishReason??finishReason
+   credits_consumed=event.credits_consumed??credits_consumed
+   usageMetadata=event.usageMetadata??usageMetadata
+   if(event.error||Number(event.code)>=400){
+     return {...event,credits_consumed,usageMetadata,partial:parts.length>0||finishReason!=null}
+   }
+ }
+ return {candidates:[{content:{parts},finishReason}],credits_consumed,usageMetadata}
+}
+function claudeBody(photo,system,text,max_tokens){
+ const image=photoData(photo)
  const content=[
    {type:'image',source:{type:'base64',media_type:image[1],data:image[2]}},
    {type:'text',text}
@@ -14,11 +50,11 @@ function claudeBody(photo,system,text,max_tokens){
 }
 function check(ok,msg){if(!ok)throw Error(msg)}
 function retryableNetworkError(code,data){
- if(![500,502,503].includes(code)||!data||data.choices?.length||data.candidates?.length||data.content?.length||data.usage?.output_tokens>0)return false
+ if(![500,502,503].includes(code)||!data||data.partial||data.choices?.length||data.candidates?.length||data.content?.length||data.usage?.output_tokens>0||data.usage?.completion_tokens>0||data.usageMetadata?.candidatesTokenCount>0||data.usageMetadata?.thoughtsTokenCount>0)return false
  const costs=[data.credits_consumed,data.data?.credits_consumed,data.error?.credits_consumed,data.usage?.cost,data.cost]
  if(costs.some(v=>v!=null&&Number(v)!==0))return false
  const reason=[data.msg,data.message,data.error?.message,data.error,data.data?.msg,data.data?.message].filter(x=>typeof x==='string').join(' ')
- return /\bnetwork error\b/i.test(reason)||costs.some(v=>v===0||v==='0')
+ return /\b(?:network|internal) error\b/i.test(reason)||costs.some(v=>v===0||v==='0')
 }
 const photoFraming='只展示同一件产品，近距离拍摄，产品长边约占画面对应边的 50%–70%，轮廓完整，关键结构清晰明亮。背景简洁虚化，手部、道具和文字不遮挡主体。'
 function parseAlbum(text,size,parsed){
@@ -85,19 +121,25 @@ export async function optimize(db,d,user,verify,request,key){
  if(directions!==undefined)check(Array.isArray(directions)&&directions.length===prompts.length&&directions.every(x=>typeof x==='string'&&x.trim()&&x.length<=400),'请重新选择画面设计')
  content.push({type:'text',text:JSON.stringify({drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})})
  const maxTokens=album?8192:2048+prompts.length*2048
- const body=JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})
+ const routes=[
+   [nativeEndpoint,()=>nativeBody(photo,instruction,content[1].text,maxTokens)],
+   [compatibleEndpoint,()=>JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})],
+   [fallbackEndpoint,()=>claudeBody(photo,instruction,content[1].text,maxTokens)]
+ ]
  let response,data,code,attempt=0
  // Each attempt covers both connection and response body. Only the primary can retry.
  for(;;){
    await verify()
    const fallback=attempt===2
+   const [endpoint,makeBody]=routes[attempt]
+   const body=makeBody()
    const started=Date.now()
    const signal=AbortSignal.timeout(fallback?60000:30000)
    try{
-     response=await request(fallback?fallbackEndpoint:endpoint,{method:'POST',redirect:'error',signal,
-       headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body:fallback?claudeBody(photo,instruction,content[1].text,maxTokens):body
+     response=await request(endpoint,{method:'POST',redirect:'error',signal,
+       headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body
      })
-     data=await response.json().catch(e=>{
+     data=await (attempt===0?nativeResult(response):response.json()).catch(e=>{
        if(signal.aborted||e.name==='TimeoutError')throw e
        return null
      })

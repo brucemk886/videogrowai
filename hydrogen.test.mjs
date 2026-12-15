@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {productSchema} from './products.mjs'
 import {studioService} from './studio-service.mjs'
+const nativeUrl='https://api.kie.ai/gemini/v1/models/gemini-4-neon:streamGenerateContent'
+const compatibleUrl='https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions'
+const stream=(...events)=>new Response(events.map(v=>'data: '+JSON.stringify(v)+'\r\n\r\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}})
+const fragment=(text,thought=false)=>({candidates:[{content:{parts:[{text,thought}]}}]})
 test('Neon uses authorized product photos and returns only complete batches',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
@@ -14,15 +18,15 @@ test('Neon uses authorized product photos and returns only complete batches',asy
  let calls=0
  const run=studioService(db,async(url,opts)=>{
    calls++
-   assert.equal(url,'https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions')
+   assert.equal(url,nativeUrl)
    assert.equal(opts.headers.Authorization,'Bearer mock')
    const body=JSON.parse(opts.body)
-   assert.equal(body.messages[1].content.filter(v=>v.type==='image_url').length,1)
-   assert.equal(body.stream,false)
-   assert.equal(body.reasoning_effort,'low')
-   assert.equal(body.messages[1].content[0].image_url.url,photo)
+   assert.equal(body.contents[0].parts.length,2)
+   assert.equal(body.stream,true)
+   assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'low')
+   assert.deepEqual(body.contents[0].parts[0].inlineData,{mimeType:'image/jpeg',data:'/9j/AA=='})
    const prompts=calls===3?['A']:['A','B']
-   return Response.json({choices:[{message:{content:JSON.stringify({prompts})}}],credits_consumed:2})
+   return stream(fragment('ignore',true),fragment('{"prompts":'),fragment(JSON.stringify(prompts)+'}'),{credits_consumed:2})
  },{},'mock')
  const call=(d={},s=user)=>run('/studio/batch-prompts',{...payload,...d},s,async()=>{})
  await assert.rejects(call({kind:'movie'}),{status:403})
@@ -42,9 +46,9 @@ test('Neon uses authorized product photos and returns only complete batches',asy
    const service=studioService(db,async(url,options)=>{
      attempts++
      const body=JSON.parse(options.body)
-     assert.match(body.messages[0].content,/反常识/)
-     assert.deepEqual(JSON.parse(body.messages[1].content.at(-1).text).avoid,['旧观点'])
-     return Response.json({choices:[{message:{content:JSON.stringify({items})}}]})
+     assert.match(body.systemInstruction.parts[0].text,/反常识/)
+     assert.deepEqual(JSON.parse(body.contents[0].parts.at(-1).text).avoid,['旧观点'])
+     return stream(fragment(JSON.stringify({items})))
    },{},'mock')
    return service('/studio/batch-prompts',input,user,async()=>{})
  }
@@ -84,9 +88,9 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
  }
  const failure=()=>Response.json({code:500,msg:'Network error, please try again later.'})
  const cases=await Promise.all([
-   run(i=>i===1?failure():Response.json({choices:[{message:{content:'{"prompts":["ok"]}'}}]})),
+   run(i=>i===1?Response.json({code:500,msg:'internal error, please try again later.'}):Response.json({choices:[{message:{content:'{"prompts":["ok"]}'}}]})),
    run(()=>Response.json({error:{message:'Network error'}},{status:500})),
-   run(i=>i<3?failure():Response.json({content:[{type:'thinking',thinking:'ignore'},{type:'text',text:JSON.stringify({
+   run(i=>i===1?stream({error:{code:500,message:'Internal error'}}):i===2?Response.json({code:500,msg:'Internal error'}):Response.json({content:[{type:'thinking',thinking:'ignore'},{type:'text',text:JSON.stringify({
      theme:'早餐',visual:'厨房',title:'Breakfast',caption:'Morning',tags:'#home',prompts:['a','b','c','d']
    })}],stop_reason:'end_turn'}),{album:{structure:'反常识',roles:['封面','反转','验证','收尾']},briefs:['test']}),
    run(i=>i===2?Response.json({code:500,credits_consumed:2,msg:'Network error'}):failure())
@@ -103,15 +107,22 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
      assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
      const payload=JSON.parse(bodies[2]),primary=JSON.parse(bodies[0])
      assert.equal(payload.model,'claude-sonnet-5-5')
-     assert.equal(payload.system,primary.messages[0].content)
+     assert.equal(payload.system,primary.systemInstruction.parts[0].text)
      assert.deepEqual(payload.messages[0].content[0].source,{type:'base64',media_type:'image/jpeg',data:'/9j/AA=='})
-     assert.equal(payload.messages[0].content[1].text,primary.messages[1].content[1].text)
+     assert.equal(payload.messages[0].content[1].text,primary.contents[0].parts[1].text)
    }
-   assert.equal(urls[0],urls[1])
-   assert.equal(bodies[0],bodies[1])
+   assert.deepEqual(urls.slice(0,2),[nativeUrl,compatibleUrl])
+   const native=JSON.parse(bodies[0]),compat=JSON.parse(bodies[1])
+   assert.equal(compat.messages[0].content,native.systemInstruction.parts[0].text)
+   assert.equal(compat.messages[1].content[0].image_url.url,'data:image/jpeg;base64,/9j/AA==')
+   assert.equal(compat.messages[1].content[1].text,native.contents[0].parts[1].text)
+   assert.equal(compat.max_tokens,native.generationConfig.maxOutputTokens)
  }
  for(const [response,options] of [
    [failure,{retry:false}],
+   [()=>stream(fragment('partial'),{code:500,msg:'Internal error'})],
+   [()=>Response.json({code:500,msg:'Internal error',credits_consumed:1})],
+   [()=>Response.json({code:500,msg:'Internal error',usageMetadata:{candidatesTokenCount:5}})],
    [()=>Response.json({code:500,msg:'Network error',credits_consumed:1})],
    [()=>Response.json({code:500,msg:'Unknown error'})],
    [()=>Response.json({code:401,msg:'Network error'})],
@@ -149,8 +160,7 @@ test('30/30/60s budgets: connection timeout, body timeout, then fallback; stop a
  const out=await service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{})
  assert.deepEqual(out.prompts,['ok'])
  assert.deepEqual(times,[30000,30000,60000])
- assert.equal(urls[0],'https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions')
- assert.equal(urls[0],urls[1])
+ assert.deepEqual(urls.slice(0,2),[nativeUrl,compatibleUrl])
  assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
  const fail=retry=>service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test'],retry},{role:'admin'},async()=>{})
  await assert.rejects(fail(true),/超时/)

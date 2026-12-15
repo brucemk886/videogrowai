@@ -223,9 +223,10 @@ test('one planning call creates four ordered image jobs only after confirmation,
  let calls=0
  const handle=studioService(db,async(url,options)=>{
    calls++
-   const content=JSON.parse(options.body).messages[1].content
+   const content=JSON.parse(options.body).contents[0].parts
    assert.deepEqual(JSON.parse(content[1].text).roles,roles)
-   return Response.json({choices:[{message:{content:JSON.stringify(album)}}]})
+   const chunk={candidates:[{content:{parts:[{text:JSON.stringify(album)}]},finishReason:'STOP'}]}
+   return new Response('data: '+JSON.stringify(chunk)+'\n\ndata: [DONE]\n\n')
  },{},'mock')
  const run=(path,data={},s=user)=>handle('/studio/'+path,{kind:'image',...data},s,async()=>{})
  const input={product:'p',edited:1,refs:[0]}
