@@ -527,3 +527,14 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .resultAlbum .primary{margin:0 0 0 auto;width:auto}
 .resultAlbum label{cursor:pointer}
 .resultAlbum .albumPick{vertical-align:middle;accent-color:var(--accent)}
+
+.albumReview .draftFooter[hidden],.albumReview.planning>.row .end{display:none}
+.albumReview.planning{width:min(920px,90vw)}
+.albumReview.planning [role=status]{display:flex;align-items:center;gap:10px;font-size:16px;color:#413c79;margin-top:16px}
+.albumReview.planning [role=status]::before{content:"";width:16px;height:16px;border:2px solid #e5e3ff;border-top-color:#6459dd;border-radius:50%;animation:albumSpin .9s linear infinite}
+@keyframes albumSpin{to{transform:rotate(360deg)}}
+.albumStrategy{display:flex;gap:14px 28px;flex-wrap:wrap;background:#f6f7fc;border-radius:12px;padding:14px 18px;margin:10px 0 14px}
+.albumStrategy span{display:grid;gap:5px;overflow-wrap:anywhere;min-width:110px;flex:1}
+.albumStrategy strong{font-size:14px;font-weight:500}
+.albumImport{margin:14px 0;color:var(--accent)}
+.albumImport button{margin-top:8px}

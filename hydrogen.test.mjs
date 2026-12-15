@@ -123,7 +123,7 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
  }
 })
 
-test('30s per attempt: connection timeout, body timeout, then fallback; stop after third timeout',async t=>{
+test('30/30/60s budgets: connection timeout, body timeout, then fallback; stop after third timeout',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
@@ -148,7 +148,7 @@ test('30s per attempt: connection timeout, body timeout, then fallback; stop aft
  },{},'mock')
  const out=await service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{})
  assert.deepEqual(out.prompts,['ok'])
- assert.deepEqual(times,[30000,30000,30000])
+ assert.deepEqual(times,[30000,30000,60000])
  assert.equal(urls[0],urls[1])
  assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
  const fail=retry=>service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test'],retry},{role:'admin'},async()=>{})
@@ -156,4 +156,17 @@ test('30s per attempt: connection timeout, body timeout, then fallback; stop aft
  assert.deepEqual(urls.slice(3),urls.slice(0,3))
  await assert.rejects(fail(false),/超时/)
  assert.equal(urls.length,7)
+})
+
+test('import a fenced album without calling Kie, keeping quoted copy and removing duplicated tags',async()=>{
+ const service=studioService({},()=>assert.fail('no upstream calls'),{})
+ const raw={theme:'早餐',visual:'同一厨房',title:'Breakfast',caption:'Morning #home',tags:'#home',
+   prompts:['第一行"If you are 50+"，第二行"Hello"。','显示"Juice"和"Milk"。','按钮"Juice""Milk"。','字幕"Enjoy." / "Hello."。']}
+ const importText='```json\n'+JSON.stringify(raw).replaceAll('\\"','"')+'\n```'
+ const run=(n,role='admin')=>service('/studio/batch-prompts',{importText,kind:'image',album:{roles:Array(n).fill('role')}},{role,policy:{features:[]}},async()=>{})
+ const out=await run(4)
+ assert.equal(out.caption,'Morning')
+ assert.deepEqual(out.prompts.map(v=>v.split('\n').at(-1)),raw.prompts)
+ await assert.rejects(run(3),/不完整/)
+ await assert.rejects(run(4,'user'),{status:403})
 })

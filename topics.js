@@ -197,6 +197,7 @@ if(can('topics'))(function(){
    const main=q('.planBtn'),free=q('.templateBtn')
    main.disabled=main.disabled||!valid
    main.textContent=hasAI?'AI 生成'+media+'描述词':'查看模板草稿'
+   free.textContent=album?'免费查看模板草稿 / 导入已有结果':'免费查看模板草稿'
    free.hidden=!hasAI
    free.disabled=main.disabled
    q('.previewHint').textContent=(hasAI&&valid?'预计调用 AI 服务 '+(album?n:Math.ceil(n/3))+' 次，按量计费。':'')+'确认提交后才生成'+media
@@ -444,6 +445,34 @@ if(can('topics'))(function(){
    modal.oncancel=e=>{if(busy)e.preventDefault()}
    modal.onclose=()=>modal.remove()
    const selected=()=>groups.filter(g=>g.selected)
+   status.setAttribute('role','status')
+   function strategy(g){
+     const {people,topic,scene,format,style}=g.row
+     const line=node('div','','albumStrategy')
+     for(const [label,value] of [['目标人群',people],['选题方向',topic],['使用场景',scene],['展示形式',format],['视觉风格',style]]){
+       const item=node('span')
+       item.append(node('small',label),node('strong',value))
+       line.append(item)
+     }
+     return line
+   }
+   function importer(g){
+     const details=node('details','','albumImport'),input=node('textarea'),note=node('p')
+     input.placeholder='粘贴本组完整的 JSON 结果，包含 '+size+' 条描述词。导入不会调用 AI。'
+     input.maxLength=30000
+     const apply=btn('导入并预览',async()=>{
+       if(busy||!input.value.trim())return
+       busy=true;update()
+       try{
+         const out=await call('prompts',{kind:'image',album:{roles:g.roles},importText:input.value})
+         Object.assign(g,out,{ready:true,selected:true,error:''})
+         busy=false;draw()
+         status.textContent='已导入描述词，请核对产品和提示词。确认后才会生成图片。'
+       }catch(e){note.textContent=e.message;busy=false;update()}
+     })
+     details.append(node('summary','导入已有结果'),input,apply,note)
+     return details
+   }
    function update(){
      const n=selected().length
      total.textContent='已选 '+n+' 组 · '+n*size+' 张'+(isAdmin?' · 预计 '+n*size+' 积分':'')
@@ -458,17 +487,22 @@ if(can('topics'))(function(){
    }
    function draw(){
      list.replaceChildren()
+     modal.classList.remove('planning')
+     footer.hidden=!groups.some(g=>g.ready||!useAI)
      groups.forEach((g,i)=>{
        const block=node('div','','albumDraft'),head=node('div','','row'),pick=node('input')
        pick.type='checkbox';pick.checked=g.selected;pick.disabled=useAI&&!g.ready
        pick.onchange=()=>{g.selected=pick.checked;update()}
-       head.append(pick,node('strong','图集 '+(i+1)+' · '+g.structure+' · '+g.theme))
+       if(!pick.disabled)head.append(pick)
+       head.append(node('strong','图集 '+(i+1)+(g.ready?' · '+g.theme:'')+' · '+size+' 张'))
        if(hasAI){
          const redo=btn(g.ready?'重新策划本组':g.error?'重试本组':'生成本组描述词',()=>generate([g]))
          redo.className='end';head.append(redo)
        }
        block.append(head)
+       block.append(strategy(g))
        if(g.error)block.append(node('p',g.error))
+       if(g.error||!g.ready)block.append(importer(g))
        if(g.ready||!useAI){
          if(g.visual)block.append(node('div',g.visual,'draftAngle'))
          const grid=node('div','','albumGrid')
@@ -489,7 +523,10 @@ if(can('topics'))(function(){
      busy=true;error.textContent='';update()
      let done=0
      for(const g of targets){
-       status.textContent='正在策划图集 '+(targets.indexOf(g)+1)+' / '+targets.length
+       modal.classList.add('planning')
+       footer.hidden=true
+       list.replaceChildren(strategy(g),node('small','无需再次点击。描述词生成后可预览和编辑，确认提交后才会生成图片。'))
+       status.textContent='正在生成第 '+(groups.indexOf(g)+1)+' 组的'+(index==null?size+' 条描述词':'第 '+(index+1)+' 条描述词')+'…'+(targets.length>1?'（'+(targets.indexOf(g)+1)+' / '+targets.length+' 组）':'')
        try{
          const avoid=groups.filter(x=>x.ready).map(x=>x.theme)
          const brief=g.row.prompt+(index==null?'':'\n保持主题和视觉设定，改写第'+(index+1)+'张。'+g.theme+' '+(g.visual||'')+' 原稿：'+g.prompts[index].slice(0,500))
@@ -500,7 +537,7 @@ if(can('topics'))(function(){
        }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}
      }
      busy=false;draw()
-     status.textContent='已完成 '+done+' / '+targets.length+' 次策划。重写会另行计费，确认后才开始生图。'
+     status.textContent=done===targets.length?'描述词已生成，可编辑。确认提交后才会生成图片。':done?'部分描述词生成失败，已保留其他组。':'未获取到新的描述词，尚未提交生图。'
    }
    submit.onclick=async()=>{
      if(busy||!selected().length)return
@@ -515,8 +552,9 @@ if(can('topics'))(function(){
      }catch(e){error.textContent=e.message;busy=false;update()}
    }
    status.textContent='模板草稿 · 可逐张编辑，确认后才开始生图'
-   draw();modal.showModal()
    if(useAI)generate(groups)
+   else draw()
+   modal.showModal()
  }
  function review(data,name,useAI,design,story){
    const briefs=new Map(data.rows.map(r=>[r,r.prompt.split('\n创意任务：')[0]]))
