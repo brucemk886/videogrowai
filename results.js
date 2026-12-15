@@ -60,8 +60,9 @@ if(can('results')){
    if(preparing||!chosen.size||!can('publish'))return
    if(busy)return notice('请等待当前发布任务完成')
    const items=[...chosen.values()]
-   if(items[0].album)items.sort((a,b)=>a.album.index-b.album.index)
-   if(items[0].album||grouped||items[0].kind==='movie'&&items.length>1){
+   const album=items[0].album
+   if(album)items.sort((a,b)=>a.album.index-b.album.index)
+   else if(grouped||items[0].kind==='movie'&&items.length>1){
      openGallery(items,grouped,used=>{
        for(const {id,index} of used)chosen.delete(id+':'+index)
        selection()
@@ -73,10 +74,16 @@ if(can('results')){
    if($('url').hidden!==photo)$('mode').click()
    $('url').value=photo?'':items[0].url
    showPicked(items)
+   if(album){
+     $('galleryTitle').value=album.title||''
+     $('caption').value=[album.caption,album.tags].filter(Boolean).join('\n')
+     for(const id of ['galleryTitle','caption'])$(id).dispatchEvent(new Event('input',{bubbles:true}))
+   }
    $('file').value=''
    $('ai').checked=true
    msg(photo?'已带入 '+items.length+' 张图片，第一张为首图':'已带入所选视频，请核对发布账号、文案和时间')
    chosen.clear()
+   selection()
    location.hash='publish'
  }
  publishButton.onclick=()=>startPublish(false)
