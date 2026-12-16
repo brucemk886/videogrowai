@@ -82,59 +82,22 @@ if(can('topics'))(function(){
      ['情感收尾','礼物融入日常','温暖侧面中景','表现具体的陪伴或使用情境，点明为何适合',true]]}
  ]
  const albumPicks=new Set(),albumChoices=blueprints.map(()=>[[],[],[]])
- let albumTab=0,albumStyle='',presentation='',comparisonNotes='',albumProduct,offerRevision
- const strategies=['智能匹配','自然种草','引导点击商品','节日送礼促单','限时优惠','价格促单','评论互动']
- const strengths=['弱 · 轻提示','中 · 明确引导','强 · 直接行动']
- const emptyOffer=()=>({strategy:0,strength:1,currency:'USD',original:'',price:'',discount:'',until:'',shipping:false})
- let offer=emptyOffer()
- function conversionPanel(){
-   const area=node('div','','conversionPanel')
-   const select=(label,key,options)=>{
-     const wrap=node('label',label),el=node('select')
-     el.name=key
-     options.forEach(text=>el.add(new Option(text,text)))
-     el.selectedIndex=offer[key]
-     el.onchange=()=>{offer[key]=el.selectedIndex;summary()}
-     wrap.append(el);area.append(wrap)
-   }
-   select('末图转化策略','strategy',strategies)
-   select('转化强度','strength',strengths)
-   if([4,5].includes(offer.strategy)||offer.strategy===0&&offer.saved){
-     const fields=productOfferFields(offer)
-     area.append(fields,node('small',offer.strategy===0?'已带入产品优惠。修改仅对本批有效，切换到非优惠策略可关闭。':offer.strategy===4?'请填写有效截止日期。仅填写真实优惠。':'填写活动价格或减价百分比。未确认包邮请勿勾选。'))
-   }else area.append(node('small','适用于全部图集。智能匹配会为送礼模板推荐礼物，其他模板引导查看商品。'))
-   if(offerExpired(product?.offer))area.append(node('small','产品优惠已过期，本批未自动使用。'))
-   return area
- }
- function offerText(freeShipping){
-   const {strategy,currency,original,price,discount,until,shipping}=offer
-   if(strategy!==4&&strategy!==5&&!(offer.saved&&strategy===0))return ''
-   if(strategy===4&&!until)throw Error('限时优惠需要填写截止日期')
-   if(strategy===5&&!price&&!discount)throw Error('价格促单需要填写活动价格或折扣幅度')
-   if(offerExpired(offer))throw Error('优惠截止日期已过，请重新填写')
-   if((price||original)&&!/^[a-z]{3}$/i.test(currency))throw Error('请填写三位货币代码，如 USD')
-   if([original,price,discount].some(n=>n&&(!/^\d{1,10}(\.\d{1,2})?$/.test(n)||+n<=0)))throw Error('价格和折扣须为正数，最多两位小数')
-   if(+discount>=100)throw Error('折扣幅度应小于 100%')
-   if(original&&(!price||+price>=+original))throw Error('填写原价后，请填写低于原价的活动价格')
-   if(original&&discount&&Math.abs(+original*(1-discount/100)-price)>0.011)throw Error('折扣幅度与原价、活动价格不符')
-   return [price?currency.toUpperCase()+' '+(original?original+' → ':'')+price:'',discount?'-'+discount+'%':'',until?'⏳ '+until:'',shipping?freeShipping:''].filter(Boolean).join(' · ')
- }
+ let albumTab=0,albumStyle='',presentation='',comparisonNotes='',albumProduct
  const actionCopy=new Map([
-   ['英语',['Save this idea','View product','Shop now','Shop the gift','See offer','Who would you gift this to?','Free shipping','What do you think?']],
-   ['中文',['收藏备用','查看商品','立即选购','选购这份礼物','查看优惠','你想送给谁？','包邮','你怎么看？']],
-   ['西班牙语',['Guarda esta idea','Ver producto','Compra ahora','Ver regalo','Ver oferta','¿A quién se lo regalarías?','Envío gratis','¿Qué opinas?']],
-   ['法语',['À garder','Voir le produit','Acheter maintenant','Voir le cadeau','Voir l’offre','Pour qui ?','Livraison offerte','Votre avis ?']],
-   ['德语',['Idee merken','Produkt ansehen','Jetzt kaufen','Geschenk ansehen','Zum Angebot','Für wen wäre das?','Kostenloser Versand','Deine Meinung?']],
-   ['日语',['保存しておこう','商品を見る','今すぐ購入','ギフトを見る','特典を見る','誰に贈りたい？','送料無料','どう思う？']]
+   ['英语',['View product','Shop the gift','See offer']],
+   ['中文',['查看商品','选购这份礼物','查看优惠']],
+   ['西班牙语',['Ver producto','Ver regalo','Ver oferta']],
+   ['法语',['Voir le produit','Voir le cadeau','Voir l’offre']],
+   ['德语',['Produkt ansehen','Geschenk ansehen','Zum Angebot']],
+   ['日语',['商品を見る','ギフトを見る','特典を見る']]
  ])
  function ending(gift){
-   const strategy=offer.strategy||(offer.saved&&offer.until?4:offer.saved&&(offer.price||offer.discount)?5:gift?3:2),power=offer.strength
    const lang=field('lang').value.trim(),copy=actionCopy.get(lang)||actionCopy.get('英语')
-   const promo=offerText(copy[6])
-   const action=strategy===6?(gift?5:7):strategy===1?0:power===2?2:strategy===3?3:promo?4:1
-   const direction=['','用生活化用途收尾，鼓励收藏','明确一个购买理由，引导查看商品','用收礼人的日常需要说明选礼理由','展示真实优惠期限','突出已核实的优惠','以具体问题邀请评论，避免购买号召'][strategy]
-   return {cta:copy[action],promo,until:promo?offer.until:'',translate:!actionCopy.has(lang),direction:strategies[strategy]+'，'+strengths[power]+'。'+direction,
-     layout:['自然融入场景的短句','高对比色块突出短句','醒目强调色粗体短句'][power]}
+   const offer=product?.offer
+   const promo=offer?.discount&&!offerExpired(offer)?'-'+offer.discount+'%':''
+   const direction=gift?'用收礼人的日常需要说明选礼理由':'明确一个购买理由'
+   return {cta:copy[promo?2:gift?1:0],promo,until:promo?offer.until||'':'',translate:!actionCopy.has(lang),
+     direction:direction+(promo?'，突出商品折扣，引导查看优惠':'，引导查看商品'),layout:'高对比色块突出短句'}
  }
  function draftCopy(gift,name,close){
    const lang=field('lang').value.trim()
@@ -213,11 +176,6 @@ if(can('topics'))(function(){
  function albumPanel(){
    const panel=q('.albumPanel')
    panel.replaceChildren()
-   if(albumProduct!==product?.id||offerRevision!==product?.edited){
-     offerRevision=product?.edited
-     offer=emptyOffer()
-     if(product?.offer&&!offerExpired(product.offer))Object.assign(offer,product.offer,{saved:true})
-   }
    if(albumProduct!==product?.id){
      albumProduct=product?.id
      comparisonNotes='';albumPicks.clear();albumChoices.forEach(r=>r.forEach(a=>a.length=0));albumStyle='';presentation=''
@@ -304,7 +262,7 @@ if(can('topics'))(function(){
    mode.value=presentation;mode.onchange=()=>{presentation=mode.value;summary()}
    modeLabel.append(mode);details.append(modeLabel)
    if(presentation)details.append(node('small',presentations.get(presentation)))
-   panel.append(details,conversionPanel())
+   panel.append(details)
  }
  const counts={album:1,single:4,movie:4}
  const isAlbum=()=>kind==='image'&&field('layout').value==='album'

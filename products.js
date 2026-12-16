@@ -1,21 +1,6 @@
 function productBriefText(p){
  return Array.from(p.profile||[p.benefit,p.description].filter(Boolean).join('。')).slice(0,400).join('')
 }
-function productOfferFields(offer){
- const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
- const fields=node('div');fields.className='offerFields'
- for(const [key,label,type] of [['currency','货币代码','text'],['original','商品原价','number'],['price','活动价格','number'],['discount','折扣幅度（减 %）','number'],['until','截止日期','date'],['shipping','确认包邮','checkbox']]){
-   const wrap=node('label',label),el=node('input')
-   el.type=type;el.name=key
-   if(type==='number'){el.min='0.01';el.step='0.01';el.placeholder='选填'}
-   if(key==='currency')el.maxLength=3
-   if(type==='checkbox')el.checked=offer[key]
-   else el.value=offer[key]||(key==='currency'?'USD':'')
-   el.oninput=()=>{offer[key]=type==='checkbox'?el.checked:key==='currency'?el.value.toUpperCase():el.value}
-   wrap.append(el);fields.append(wrap)
- }
- return fields
-}
 function offerExpired(o){
  return !!o?.until&&new Date(o.until+'T23:59:59')<new Date()
 }
