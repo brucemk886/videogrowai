@@ -10,7 +10,7 @@ a{color:var(--accent);text-decoration:none}
 #menu a.active{color:var(--accent);background:#efedff;font-weight:bold}
 #menu small{display:block;font-size:12px;margin:26px 17px 10px;color:#949ab0}
 footer{margin-top:auto;font-size:12px;color:#73809b}
-nav,main{width:auto;max-width:1500px;margin-inline:clamp(32px,2.4vw,48px) clamp(48px,6vw,120px)}
+nav,main{width:auto;margin-inline:24px}
 nav{height:66px;font-size:16px}
 header,section,dialog,button,input,textarea,select{border-color:var(--line)}
 button,input,textarea,select{font-size:14px}
