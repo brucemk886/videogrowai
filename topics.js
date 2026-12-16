@@ -688,7 +688,7 @@ if(can('topics'))(function(){
      const index=offset+i
      const direction=design(index)
      const prompt=[kind==='image'?'制作一张 9:16 竖版带货图文，突出一个视觉焦点，标题简洁。':'制作 '+duration+' 秒 9:16 竖版带货短视频，动作连贯，结尾展示产品使用效果。',
-       '产品：'+p.name+(p.benefit?'。核心卖点：'+p.benefit:'')+(p.description?'。商品描述：'+p.description.slice(0,500):''),
+       '产品：'+p.name+'。产品档案：'+productBriefText(p),
        '目标人群：'+(people||'根据产品选择一个具体的目标群体')+'。场景：'+(scene||'选择一个真实使用场景'),
        '市场：'+field('market').value+'。画面文案和语音使用'+field('lang').value,
        '选题：'+brief(a),'呈现：'+brief(b),'风格：'+brief(c),
@@ -726,8 +726,7 @@ if(can('topics'))(function(){
          scale:!useRef?'不出镜':/特写|局部/.test(shot)?'仅关键部位入镜':/中景/.test(shot)?'自然融入环境':'按动作自然取景'}
      })
      const prompt=[
-       '产品：'+p.name+'。已知卖点：'+(p.benefit||'未提供'),
-       p.description?'商品描述（仅作事实参考）：'+p.description:'',
+       '产品：'+p.name+'。产品档案（仅作事实参考）：'+productBriefText(p),
        t.name+'。本组视觉要求：'+rules,
        '本组创意：'+creative.brief,
        '末图：'+close.direction+'。单独预留行动短句位置，标题只写具体价值，勿重复行动短句。'+(close.promo?'仅末图允许以下已确认信息：'+close.promo:'无优惠依据，禁止写价格、折扣、限时、包邮或库存。'),
@@ -737,7 +736,7 @@ if(can('topics'))(function(){
      const row={topic:t.name,format:t.name,style,people:t===blueprints[1]?'按产品智能匹配':values[0],
        scene:t===blueprints[0]||t===blueprints[3]?values[1]:'按产品智能匹配',key:JSON.stringify([t.name,values,style,mode,creative.angle,close.direction,round]),prompt}
      const draft=draftCopy(t===blueprints[3],p.name,close)
-     return {row,rules,creative,close,productName:p.name,benefit:p.benefit,structure:t.name,labels:t.labels,values,roles,shots,selected:!useAI,ready:false,error:'',theme:t.name,
+     return {row,rules,creative,close,productName:p.name,benefit:productBriefText(p),structure:t.name,labels:t.labels,values,roles,shots,selected:!useAI,ready:false,error:'',theme:t.name,
        draft,...draft,visual:'',headlines:roles.map(()=>''),prompts:shots.map(v=>[t.guide,v.subject+'，'+v.shot,
          values[2]==='实拍素材说明'?comparisonNotes.trim():''].filter(Boolean).join('\n'))}
    })

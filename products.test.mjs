@@ -12,16 +12,13 @@ test('team product library, access, search, image retrieval and stale edits',asy
  const photo='data:image/jpeg;base64,/9j/AA=='
  const minimal={name:'测试产品',photo,thumb:photo}
  await assert.rejects(call('-save',{...minimal,name:' '},reader),/产品名称/)
- await call('-save',minimal,reader)
- const [saved]=(await call('s',{},reader)).items
- assert.equal(saved.benefit,'')
- await call('-delete',saved,reader)
- const product={name:'便携榨汁杯',sku:'123456789123456789',benefit:'便携',audience:'上班族',scene:'清晨',thumb:photo,photo}
+ await assert.rejects(call('-save',minimal,reader),/商品 ID/)
+ const product={name:'便携榨汁杯',sku:'123456789123456789',benefit:'便携',description:'随身携带',audience:'上班族',scene:'清晨',thumb:photo,photo}
  await assert.rejects(call('-save',product,{...reader,reset:true}),{status:403})
  await assert.rejects(call('s',{},null),{status:403})
  await assert.rejects(call('-save',{...product,photo:undefined,thumb:undefined},reader),/主图/)
  db.exec("INSERT INTO products(id,name,benefit,photo,edited) VALUES('old','legacy','demo','',1)")
- await assert.rejects(call('-save',{id:'old',name:'legacy',benefit:'demo',edited:1},reader),/主图/)
+ await assert.rejects(call('-save',{id:'old',name:'legacy',sku:'1',description:'demo',benefit:'demo',edited:1},reader),/主图/)
  await call('-delete',{id:'old',edited:1},reader)
  const {id}=await call('-save',product,reader)
  const [item]=(await call('s',{search:'清晨'},reader)).items
