@@ -523,7 +523,7 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .topicReview .draftAngle strong{font-weight:600;color:#625797}
 .topicReview .draftList textarea{min-height:160px;field-sizing:content;max-height:360px}
 
-.topicReview.albumReview{width:min(1280px,94vw)}
+.topicReview.albumReview{width:min(1480px,95vw);max-height:94vh}
 .albumDraft{padding:12px 0 24px;border-bottom:1px solid var(--line)}
 .albumDraft label{display:grid;gap:6px;margin:12px 0 0;font-size:13px;color:#42516c}
 .albumDraft input:not([type=checkbox]){width:100%}
@@ -574,13 +574,27 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .storyOptions>small{display:block}
 .prodFields textarea[name=benefit]{min-height:160px;height:190px;line-height:1.6}
 .profileHint{display:block;line-height:1.6}
-.storyRules{margin:10px 0;padding:10px 14px;background:#f1f6ff;border-radius:10px;color:#355480;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
 .framePrompt{margin:10px 0;overflow-wrap:anywhere;font-size:13px;line-height:1.6}
 .framePrompt summary{cursor:pointer;color:var(--accent)}
 .framePrompt div{white-space:pre-wrap;margin-top:6px}
-.frameAction{color:#465576;font-size:13px;line-height:1.6;margin-top:6px;overflow-wrap:anywhere}
 .storyFrame{min-width:0;padding:12px;background:#f5f7fc;border-radius:12px;font-size:14px}
 .storyFrame label{margin-top:8px;min-width:0;gap:3px}
 .storyFrame label.frameRef{display:flex;align-items:center;gap:7px}
 .storyFrame input:not([type=checkbox]){min-width:0;font-size:13px;padding:7px}
-.albumReview .draftList .storyFrame textarea{width:100%;height:150px}
+.albumReview .draftList .storyFrame textarea{width:100%;height:clamp(185px,24vh,275px);font-size:14px;background:white;padding:10px;line-height:1.6}
+.albumReview .draftList .frameHeadline textarea{min-height:64px;height:64px;font-size:15px;font-weight:600;line-height:1.4}
+.albumReview .albumDraft>.row{align-items:center;border:0;padding:0}
+.albumDraft label.groupPick{display:flex;align-items:center;margin:0;cursor:pointer;gap:6px}
+.groupPick input{accent-color:var(--accent)}
+.albumIdea{font-size:15px;font-weight:600;line-height:1.55;margin:8px 0;overflow-wrap:anywhere}
+.albumDraft .albumStrategy{padding:0;background:none;margin:6px 0 16px;gap:8px 22px}
+.albumDraft .albumStrategy span{display:flex;align-items:baseline;flex:initial;gap:7px}
+.frameBar{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:30px}
+.frameBar strong{font-size:15px;color:#202e53}
+.albumDraft .frameBar button{padding:4px 6px;font-size:12px;white-space:nowrap}
+.albumAdvanced{margin-top:10px;font-size:13px;color:var(--accent)}
+.albumPromo{display:block;margin-top:8px;color:#b44524}
+.albumPublish{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-top:10px;border-top:1px solid var(--line)}
+.albumPublish label:last-child{grid-column:1/-1}
+.albumPublish input,.albumPublish textarea{min-width:0;font-size:14px}
+.albumGrid{align-items:start;gap:12px}

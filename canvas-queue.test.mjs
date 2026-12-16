@@ -263,3 +263,24 @@ test('one planning call creates four ordered image jobs only after confirmation,
  await assert.rejects(run('batch-prompts',{...input,album:{structure:'反常识型',roles},prompts:['test']}),/图集返回/)
  assert.equal(calls,2)
 })
+
+test('single album rewrite requests one frame and rejects invalid or incomplete responses',async t=>{
+ const {db,user}=fixture(t)
+ db.prepare("INSERT INTO products(id,edited,name,photo,thumb) VALUES('p',1,'test',?,'thumb')").run('data:image/jpeg;base64,/9j/AA==')
+ const data={kind:'image',product:'p',edited:1,refs:[0],prompts:['商品信息'],briefs:['第二张原稿'],album:{structure:'原生场景展示',roles:['结果吸引','痛点共鸣','操作证明','价值促单'],rewriteIndex:1}}
+ const result={headline:'Empty again?',prompt:'俯拍空纸盒'}
+ let calls=0
+ const handle=studioService(db,async(url,options)=>{
+   calls++
+   const body=JSON.parse(options.body)
+   assert.match(body.systemInstruction.parts[0].text,/仅改写第 2 张/)
+   return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(result)}]},finishReason:'STOP'}]})
+ },{},'mock')
+ const run=()=>handle('/studio/batch-prompts',data,user,async()=>{})
+ assert.deepEqual(await run(),result)
+ result.headline=''
+ await assert.rejects(run(),/单张返回不完整/)
+ data.album.rewriteIndex=4
+ await assert.rejects(run(),/单张/)
+ assert.equal(calls,2)
+})

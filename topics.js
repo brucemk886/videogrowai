@@ -170,9 +170,36 @@ if(can('topics'))(function(){
    }}
  }
  const activeAlbums=()=>blueprints.filter(t=>albumPicks.has(t))
+ const fourPageStories=[
+   [
+     ['结果吸引','正在使用的商品与成果','生活近景','让观众先看到用它能得到什么',true],
+     ['痛点共鸣','原先费力的环节','第一人称俯拍','回到原先的做法，定格一个熟悉的小麻烦',false],
+     ['操作证明','手与商品关键部位','侧面局部特写','演示一个能解决上述麻烦的真实步骤',true],
+     ['价值促单','商品与使用者的下一步动作','侧后方中景','用操作后的日常片段说明具体便利',true]
+   ],
+   [
+     ['差异吸引','同一任务的可比细节','固定机位近景','突出值得对照的细节。没有实拍依据时只提两种做法的区别',false],
+     ['原有困扰','原来的操作与参照物','固定机位','交代原有条件和不便，保留参照物',false],
+     ['过程验证','商品与操作部位','固定机位','展示改变做法的关键动作，不遮挡对照点',true],
+     ['结果促单','同一对象与商品','与初始状态相同机位','有实拍依据才展示可核实的差异，否则用操作步骤说明适用性',true]
+   ],
+   [
+     ['强钩子','困扰发生的瞬间','人物动作近景','用具体反问或对白吸引停留',false],
+     ['放大需求','问题带来的不便','第一人称细节','展示不便如何影响下一步，不夸大后果',false],
+     ['揭晓答案','产品与使用动作','斜侧中近景','以真实功能回应前页问题',true],
+     ['利益促单','使用后的生活片段','人物中景','让观众看懂选择它能解决什么',true]
+   ],
+   [
+     ['送礼吸引','礼物与日常用途','生活近景','第一眼能辨认商品，用实际用途点明送给谁',true],
+     ['情感共鸣','收礼人的真实需要','生活细节特写','用送礼人留意到的小习惯解释为什么选它',false],
+     ['礼物展示','递接礼物的双手与商品','越肩近景','定格拆开包装露出商品的瞬间，突出一个贴合需求的细节，不虚构原厂包装',true],
+     ['情绪促单','收礼人使用商品','侧面中近景','通过使用中的互动传递关心，不编造收礼反馈',true]
+   ]
+ ]
  function framesFor(t,size){
-   const indices=({2:[0,2],3:[0,2,4],4:[0,1,2,4],5:[0,1,2,3,4]})[size].slice()
-   if(t===blueprints[1])indices.splice(0,size,...({2:[1,2],3:[1,2,3],4:[1,2,3,4],5:[0,1,2,3,4]})[size])
+   if(size===4)return fourPageStories[blueprints.indexOf(t)]
+   const indices=({2:[0,2],3:[0,2,4],5:[0,1,2,3,4]})[size].slice()
+   if(t===blueprints[1])indices.splice(0,size,...({2:[1,2],3:[1,2,3],5:[0,1,2,3,4]})[size])
    if(size===3&&t===blueprints[1])return [t.frames[1],t.frames[2],[...t.frames[3].slice(0,4),true]]
    if(size===2&&t===blueprints[3])return [t.frames[0],t.frames[4]]
    if(t===blueprints[3]&&size<5){
@@ -683,11 +710,11 @@ if(can('topics'))(function(){
      })
      const style=albumStyle||t.style,frames=framesFor(t,size)
      const close=ending(t===blueprints[3]),creative=creativeDirection(t,round)
-     const roles=frames.map((f,j)=>f[0]+(j===size-1?'与行动引导':''))
+     const roles=frames.map((f,j)=>f[0]+(size!==4&&j===size-1?'与行动引导':''))
      const {rules,mode,cue}=visualRules(t,values,style)
      const shots=frames.map((frame,j)=>{
        const [role,subject,shot,action,useRef]=frame
-       const stage=role==='赠送与拆礼'?3:Math.max(0,t.frames.findIndex(f=>f[0]===role))
+       const stage=size===4?[0,1,3,4][j]:role==='赠送与拆礼'?3:Math.max(0,t.frames.findIndex(f=>f[0]===role))
        const beat=j===0?t.opening+'遮住文字也能一眼看懂。禁止纯环境、装饰或合影。英文标题3至7词，最多两行。'
          :j===size-1?t.closing+(t===blueprints[1]?'':'延续色调和环境，改变景别与焦点，避免重复首图。')+'商品外观清晰，搭配使用动作或成果，只强调一个有依据的购买理由。'+close.direction
          :'只传达一个新信息点'
@@ -752,7 +779,7 @@ if(can('topics'))(function(){
    status.setAttribute('role','status')
    function strategy(g){
      const line=node('div','','albumStrategy')
-     for(const [label,value] of [['图文模板',g.structure],...g.labels.map((label,k)=>[label,g.values[k]]),['视觉风格',g.row.style]]){
+     for(const [label,value] of [...g.labels.map((label,k)=>[label,g.values[k]]),['视觉风格',g.row.style]]){
        const item=node('span')
        item.append(node('small',label),node('strong',value))
        line.append(item)
@@ -796,19 +823,20 @@ if(can('topics'))(function(){
        const block=node('div','','albumDraft'),head=node('div','','row'),pick=node('input')
        pick.type='checkbox';pick.checked=g.selected;pick.disabled=useAI&&!g.ready
        pick.onchange=()=>{g.selected=pick.checked;update()}
-       if(!pick.disabled)head.append(pick)
-       head.append(node('strong','图集 '+(i+1)+(g.ready?' · '+g.theme:'')+' · '+size+' 张'))
+       if(!pick.disabled){const choose=node('label','选择本组','groupPick');choose.prepend(pick);head.append(choose)}
+       head.append(node('strong','图集 '+(i+1)+' · '+g.structure+' · '+size+' 张'))
        if(hasAI){
          const redo=btn(g.ready?'重新策划本组':g.error?'重试本组':'生成本组描述词',()=>generate([g]))
          redo.className='end';head.append(redo)
        }
        block.append(head)
-       block.append(strategy(g),node('div','本组视觉要求 · '+g.rules,'storyRules'),
-         node('div','本组创意 · '+g.creative.brief+' 末图 · '+g.close.direction+(g.close.promo?' · '+g.close.promo:''),'storyRules'))
+       block.append(node('div','创意方向 · '+(g.ready&&g.theme!==g.structure?g.theme:g.creative.angle),'albumIdea'),strategy(g))
        if(g.error)block.append(node('p',g.error))
        if(g.error||!g.ready)block.append(importer(g))
        if(g.ready||!useAI){
-         if(g.visual)block.append(node('div',g.visual,'draftAngle'))
+         const shared=node('details','','albumAdvanced')
+         const visual=input(g,'visual','统一视觉设定',500,true)
+         shared.append(node('summary','整组高级设置'),visual)
          const grid=node('div','','albumGrid')
          grid.style.gridTemplateColumns='repeat('+size+',minmax(0,1fr))'
          g.roles.forEach((role,j)=>{
@@ -820,28 +848,57 @@ if(can('topics'))(function(){
              shot.useRef=toggle.checked
              if(toggle.checked&&shot.scale==='不出镜')scale.lastChild.value=shot.scale='自然入镜'
            }
-           cell.append(node('strong',(j+1)+' · '+role),node('div',shot.action,'frameAction'),input(shot,'subject','画面主体',60),input(shot,'shot','镜头',60),scale,label,
-             input(g.headlines,j,'画面短句',120),input(g.prompts,j,'描述词',2200,true))
-           if(j===size-1)cell.append(input(g.close,'cta','末图行动短句',80))
+           const bar=node('div','','frameBar')
+           bar.append(node('strong','0'+(j+1)+'  '+role))
+           const headline=input(g.headlines,j,'画面短句',120,true),description=input(g.prompts,j,'画面描述词',2200,true)
+           headline.className='frameHeadline'
+           cell.append(bar,headline,description)
+           const advanced=node('details','','albumAdvanced')
+           advanced.append(node('summary','高级设置'),input(shot,'subject','画面主体',60),input(shot,'shot','镜头',60),scale,label)
            const preview=node('details','','framePrompt'),full=node('div')
            preview.append(node('summary','查看最终生图描述词'),full)
            const refresh=()=>{full.textContent=imagePrompt(g,j)}
            preview.ontoggle=refresh
            cell.addEventListener('input',refresh);cell.addEventListener('change',refresh)
-           cell.append(preview)
-           if(hasAI)cell.append(btn('重写这一张',()=>generate([g],j)))
+           visual.addEventListener('input',refresh)
+           advanced.append(preview);cell.append(advanced)
+           if(j===size-1){
+             cell.append(input(g.close,'cta','末图行动引导',80))
+             if(g.close.promo)cell.append(node('strong','商品折扣  '+g.close.promo,'albumPromo'))
+           }
+           if(hasAI){
+             const rewrite=btn('重写单张',async()=>{
+               if(busy)return
+               busy=true;update();error.textContent=''
+               status.textContent='正在重写图集 '+(i+1)+' 的第 '+(j+1)+' 张，其他内容会保留。'
+               try{
+                 const context=g.prompts.map((p,k)=>[g.roles[k],g.headlines[k],p.slice(0,k===j?400:120)])
+                 const brief=[frameBrief(g,j),g.theme,g.visual,JSON.stringify(context)].join('\n')
+                 const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles,rewriteIndex:j},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)]})
+                 if(g.prompts.some((v,k)=>k!==j&&v.trim()===out.prompt))throw Error('新描述词与其他页重复')
+                 g.prompts[j]=description.lastChild.value=out.prompt
+                 g.headlines[j]=headline.lastChild.value=out.headline
+                 refresh()
+                 status.textContent='已更新图集 '+(i+1)+' 的第 '+(j+1)+' 张，其他内容已保留。'
+               }catch(e){error.textContent=e.message;status.textContent='单张重写失败，已保留原稿。'}
+               finally{busy=false;update()}
+             })
+             rewrite.title='仅重写本张短句和描述词，按用量计费'
+             bar.append(rewrite)
+           }
            grid.append(cell)
          })
          const duplicate=g.ready&&groups.some(x=>x!==g&&x.ready&&(x.title===g.title||g.headlines[0]&&x.headlines[0]===g.headlines[0]))
          if(duplicate)block.append(node('small','本批有相同发布标题或首图短句，建议修改后提交。'))
-         block.append(grid,node('div','发布图集时自动带入以下内容，可直接修改。'+(g.close.promo?' 有效优惠会附在描述下方。':''),'storyRules'),
-           input(g,'title','图集发布标题',90),input(g,'caption','图集发布描述',3000,true),input(g,'tags','话题标签',500))
+         const publish=node('div','','albumPublish')
+         publish.append(input(g,'title','发布标题',90),input(g,'tags','话题标签',500),input(g,'caption','发布描述'+(g.close.promo?'（发布时自动附上折扣）':''),3000,true))
+         block.append(grid,shared,publish)
        }
        list.append(block)
      })
      update()
    }
-   async function generate(targets,index){
+   async function generate(targets){
      if(busy)return
      busy=true;error.textContent='';update()
      let done=0
@@ -849,13 +906,12 @@ if(can('topics'))(function(){
        modal.classList.add('planning')
        footer.hidden=true
        list.replaceChildren(strategy(g),node('small','无需再次点击。描述词生成后可预览和编辑，确认提交后才会生成图片。'))
-       status.textContent='正在生成第 '+(groups.indexOf(g)+1)+' 组的'+(index==null?size+' 条描述词':'第 '+(index+1)+' 条描述词')+'…'+(targets.length>1?'（'+(targets.indexOf(g)+1)+' / '+targets.length+' 组）':'')
+       status.textContent='正在生成第 '+(groups.indexOf(g)+1)+' 组的'+size+' 条描述词'+'…'+(targets.length>1?'（'+(targets.indexOf(g)+1)+' / '+targets.length+' 组）':'')
        try{
          const avoid=groups.filter(x=>x.ready&&x!==g).map(x=>[x.title,x.headlines[0],x.creative.angle,x.theme].filter(Boolean).join(' · ').slice(0,240))
-         const brief=g.shots.map((_,j)=>frameBrief(g,j)).join('\n')+(index==null?'':'\n保持主题和视觉设定，改写第'+(index+1)+'张。'+g.theme+' '+(g.visual||'')+' 原稿：'+g.prompts[index].slice(0,500))
-         const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid:index==null?avoid:[]})
-         if(index==null)applyAlbum(g,out)
-         else {g.prompts[index]=out.prompts[index];g.headlines[index]=out.headlines?.[index]||''}
+         const brief=g.shots.map((_,j)=>frameBrief(g,j)).join('\n')
+         const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid})
+         applyAlbum(g,out)
          g.error='';done++
        }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}
      }
