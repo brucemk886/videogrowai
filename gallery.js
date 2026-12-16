@@ -335,19 +335,15 @@ function openGallery(items,grouped,onSent){
  dialog.showModal()
 }
 
-function albumTimes(start,daily,gap,count){
- const first=new Date(start)
- if(!Number.isFinite(+first)||+first<=Date.now())throw Error('请选择未来的起始时间')
- if(!Number.isSafeInteger(daily)||daily<1||!Number.isSafeInteger(gap)||gap<1)throw Error('每天条数和间隔分钟数必须为正整数')
- const times=[]
- for(let i=0;i<count;i++){
-   const day=new Date(first)
-   day.setDate(first.getDate()+Math.floor(i/daily))
-   const slot=new Date(+day+(i%daily)*gap*60000)
-   if(slot.toDateString()!==day.toDateString()||!Number.isFinite(+slot))throw Error('排期超过当天，请提前起始时间、降低每天条数或缩短间隔')
-   times.push(Math.floor(+slot/1000))
- }
- return times
+function albumTimes(start,gap,count){
+ const first=Date.parse(start)
+ if(!Number.isFinite(first))throw Error('请选择起始时间')
+ if(!Number.isSafeInteger(gap)||gap<1)throw Error('间隔分钟数必须为正整数')
+ return Array.from({length:count},(_,i)=>{
+   const slot=first+i*gap*60000
+   if(!Number.isFinite(+new Date(slot)))throw Error('间隔过大，请缩短间隔')
+   return Math.floor(slot/1000)
+ })
 }
 function saveAlbumSlot(){
  const row=albumSchedule.rows[albumSchedule.active]
@@ -377,14 +373,18 @@ function previewAlbumTimes(){
  if(!batch||batch.locked)return
  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone
  try{
-   const times=albumTimes($('albumStart').value,Number($('albumDaily').value),Number($('albumGap').value),batch.rows.length)
+   const times=albumTimes($('albumStart').value,Number($('albumGap').value),batch.rows.length)
    batch.rows.forEach((row,i)=>{
      row.time.textContent=new Date(times[i]*1000).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
    })
-   $('albumZone').textContent=zone+' · 共 '+times.length+' 条，按勾选顺序发布'
+   const past=times[0]*1000<=Date.now()
+   $('albumZone').classList.toggle('invalid',past)
+   $('albumZone').textContent=zone+' · 共 '+times.length+' 条'+(past?' · 起始时间已过，请重新选择':'')
+   if(past)return
    return times
  }catch(e){
    batch.rows.forEach(row=>row.time.textContent='待设置')
+   $('albumZone').classList.add('invalid')
    $('albumZone').textContent=zone+' · '+e.message
  }
 }
@@ -395,12 +395,12 @@ function openAlbumSchedule(groups){
  $('ai').checked=true
  $('timeRow').hidden=$('timeLabel').hidden=true
  $('albumSchedule').hidden=false
- $('albumStart').value=''
- $('albumDaily').value=7
+ const start=new Date(Math.ceil(Date.now()/60000)*60000+10*60000)
+ $('albumStart').value=new Date(+start-start.getTimezoneOffset()*60000).toISOString().slice(0,16)
  $('albumGap').value=30
- for(const id of ['albumDaily','albumStart','albumGap']){
+ for(const id of ['albumStart','albumGap']){
    $(id).disabled=false
-   $(id).oninput=previewAlbumTimes
+   $(id).oninput=$(id).onchange=previewAlbumTimes
  }
  const rows=groups.map((items,i)=>{
    const a=items[0].album,title=(a.title||a.theme||'').slice(0,90)
@@ -419,7 +419,7 @@ function openAlbumSchedule(groups){
  bindPublishProduct(sharedProduct(groups.flat()))
  previewAlbumTimes()
  update()
- msg(groups.some(g=>offerExpired(g[0].album))?'部分图集优惠已过期，请核对图片和文案。':'请选择起始时间和发布账号。')
+ msg(groups.some(g=>offerExpired(g[0].album))?'部分图集优惠已过期，请核对图片和文案。':'请核对起始时间、间隔和发布账号。')
 }
 async function sendAlbumSchedule(common){
  const batch=albumSchedule,scope=account
@@ -455,7 +455,7 @@ async function sendAlbumSchedule(common){
  }finally{
    busy=$('editor').inert=$('connect').disabled=false
    $('submitBtn').disabled=true
-   for(const id of ['albumDaily','albumStart','albumGap'])$(id).disabled=true
+   for(const id of ['albumStart','albumGap'])$(id).disabled=true
    msg('已提交 '+sent+' / '+tasks.length+' 条。'+(sent===tasks.length?'执行结果请查看发布记录。':'请悬停查看失败原因并核对发布记录。未自动重试，避免重复发布。'))
    refresh()
  }

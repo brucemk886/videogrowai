@@ -600,7 +600,10 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .albumGrid{align-items:start;gap:12px}
 
 #albumSchedule{margin-top:14px}
-.scheduleFields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-bottom:8px}
+.scheduleHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.scheduleHeader strong{white-space:nowrap}
+#albumZone.invalid{color:#b43825}
+.scheduleFields{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:8px}
 .scheduleFields label{display:grid;gap:6px;margin:0;min-width:0}
 .scheduleFields input{width:100%;min-width:0}
 #albumSlots{display:grid;gap:5px;max-height:335px;overflow:auto;margin:10px 0}
@@ -608,7 +611,7 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 #albumSlots button[aria-pressed=true]{background:#f1efff;border-color:var(--accent)}
 #albumSlots img{width:28px;height:32px;object-fit:cover;border-radius:4px}
 #albumSlots span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#albumSlots time{font-variant-numeric:tabular-nums;color:#5145bc}
+#albumSlots time{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums;color:#5145bc}
 #albumSchedule small{display:block;line-height:1.5}
 #editor #timeRow[hidden]{display:none}
 

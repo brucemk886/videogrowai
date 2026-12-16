@@ -156,10 +156,20 @@ try{
  })
  await page.waitForSelector('#publish:not([hidden]) #albumSlots button',{timeout:3000})
  const first=await page.evaluate(()=>{
+   const slots=()=>[...document.querySelectorAll('#albumSlots time')].map(t=>t.textContent)
+   if($('albumDaily')||slots().length!==7||slots().some(v=>!v.includes(':')))throw Error('initial schedule')
+   $('albumStart').value='2035-05-10T23:45'
+   $('albumGap').value=20
+   $('albumGap').dispatchEvent(new Event('input'))
+   const preview=slots()
+   if(!preview[0].includes('23:45')||!preview[1].includes('00:05')||!preview[1].includes('11')||!preview[6].includes('01:45'))throw Error(preview.join(','))
+   $('albumGap').value=30
+   $('albumGap').dispatchEvent(new Event('change'))
+   if(!slots()[1].includes('00:15'))throw Error('gap change')
    $('albumStart').value='2035-05-10T09:00'
    $('albumStart').oninput()
-   const day=albumTimes($('albumStart').value,7,30,8)
-   if(day[7]-day[0]!==86400||$('albumSlots').children.length!==7)throw Error('daily slots')
+   const day=albumTimes($('albumStart').value,30,8)
+   if(day[7]-day[0]!==7*1800||!slots()[6].includes('12:00'))throw Error('continuous slots')
    $('caption').value='edited first'
    $('albumSlots').children[1].click()
    if($('productTitle').value!=='Second'||$('productId').value!=='123')throw Error('title binding')

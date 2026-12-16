@@ -308,7 +308,7 @@ function resetPicked(){
    $('albumSchedule').hidden=true
    $('albumSlots').replaceChildren()
    $('timeRow').hidden=$('timeLabel').hidden=false
-   for(const id of ['albumDaily','albumStart','albumGap'])$(id).disabled=true
+   for(const id of ['albumStart','albumGap'])$(id).disabled=true
    $('submitBtn').disabled=false
    $('caption').value=''
    update()
