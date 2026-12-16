@@ -170,7 +170,7 @@ function mountStudio(kind,html){
  const model=el('model'),duration=el('duration'),wallet=q('.wallet'),refreshBalance=q('.refreshBalance')
  if(!isAdmin){
    const group=picker.closest('.form-group')
-   if(imageMode)group.parentElement.style.gridTemplateColumns='1fr'
+   if(imageMode)group.parentElement.style.gridTemplateColumns='1fr 1fr'
    group.style.display='none'
    q('.creditSummary').style.display='none'
    q('.billingNote').style.display='none'
@@ -178,8 +178,10 @@ function mountStudio(kind,html){
    if(!imageMode)q('.page-desc').textContent='选择生成方式和模型，提交视频任务'
  }
  let balance=null,creditKey='',creditRound=0,creditMessage='',loadingCredits=false
- const imageCount=()=>imageMode?1:undefined
- const estimate=()=>imageMode?1:Number(model.selectedOptions[0].dataset.rate)*Number(duration.value)
+ const quantity=imageMode?el('count'):null
+ const imageCount=()=>quantity?Number(quantity.value):undefined
+ if(quantity)quantity.onchange=update
+ const estimate=()=>imageMode?imageCount():Number(model.selectedOptions[0].dataset.rate)*Number(duration.value)
  const format=n=>n.toLocaleString('zh-CN')
  const unsupported=()=>officialMode()&&type()!=='R2V'&&model.value!=='standard'
  function pricing(){
@@ -193,7 +195,7 @@ function mountStudio(kind,html){
    q('.left').classList.toggle('low',known&&remaining<0)
    refreshBalance.disabled=loadingCredits||!selected()||submitting
    el('account-credits').textContent=selected()?(officialMode()?'官方 API · 奖励积分':'网页账号')+' · 可用积分 '+text:noAccount
-   let note=imageMode?'共享画布 · 每次生成 1 张，按授权和余额自动分配账号':model.selectedOptions[0].textContent+' × '+duration.value+' 秒'
+   let note=imageMode?'共享画布 · 每张预计 1 积分，按授权和余额自动分配账号':model.selectedOptions[0].textContent+' × '+duration.value+' 秒'
    if(unsupported())note='官方 API 使用奖励积分时，Fast 和 Mini 请选择「关联视频/素材」，或改用标准版。'
    else if(!imageMode&&!officialMode()&&model.value==='mini'&&type()==='I2V')note+=' · Mini 将图片用作参考素材，不固定首尾帧'
    q('.billingNote').textContent=note+' · 以平台实际扣费为准'
@@ -244,7 +246,8 @@ function mountStudio(kind,html){
    }
    submit.disabled=unsupported()||!a||submitting||uploading||!!(max()&&queue.length)||(!imageMode&&!enabled)
 
-   submit.textContent=submitting?'正在提交…':imageMode?'生成图片':buttonText
+   if(quantity)quantity.disabled=submitting
+   submit.textContent=submitting?'正在提交…':imageMode?'生成 '+imageCount()+' 张图片':buttonText
    picker.disabled=uploading||submitting||!accounts.length
    for(const b of panel.querySelectorAll('button.btn-sm:not(.sync)'))b.disabled=!a||uploading||submitting||!!queue.length||(!a.web&&!b.closest('#gen-reference-videos-group'))
  }
@@ -598,14 +601,14 @@ function mountStudio(kind,html){
    const cost=estimate()
    const modelName=imageMode?'Nano Banana':model.selectedOptions[0].textContent.split(' · ')[0]+' · '+duration.value+' 秒'
    const summary=balance===null?'余额暂时未知':'当前余额 '+format(balance)+' 积分'+(balance<cost?'，预计积分不足':'')
-   if(isAdmin&&!confirm([picker.value+' · '+modelName,summary,imageMode?'生成 1 张竖图，预计 1 积分。确认提交？':'预计消耗 '+cost+' 积分，确认提交'+(officialMode()?'官方 API':'至 TikTok Symphony')+'？'].join('\n')))return
+   if(isAdmin&&!confirm([picker.value+' · '+modelName,summary,imageMode?'生成 '+imageCount()+' 张竖图，预计 '+cost+' 积分。确认提交？':'预计消耗 '+cost+' 积分，确认提交'+(officialMode()?'官方 API':'至 TikTok Symphony')+'？'].join('\n')))return
    submitting=true
    try{
      update()
      message('正在提交…')
      const result=await call('create',{imageCount:imageCount(),variant:model?.value,official:officialMode(),prompt,type:typeName,productRefs,images:pictures,videos,duration:Number(el('duration')?.value)})
      if(imageMode&&result.queued)window.dispatchEvent(new Event('image-submitted'))
-     if(imageMode)return message(result.queued?'已提交，可在「生成结果」查看进度和图片。':'请在「生成结果」核对任务')
+     if(imageMode)return message(result.queued?'已提交 '+imageCount()+' 张图片，可在「生成结果」查看每张进度。':'请在「生成结果」核对任务')
      credits(true)
      message(el('wait').checked?'任务已提交，当前页面每 15 秒更新一次进度':'任务已提交，可手动刷新结果')
      await list()

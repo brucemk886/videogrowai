@@ -81,12 +81,16 @@ export async function enqueueImage(db,d,user){
  const refs=d.productRefs??[],images=d.images??[],prompt=String(d.prompt||'').trim()
  check(prompt&&prompt.length<=3000,'请填写图片提示词')
  check(Array.isArray(images)&&Array.isArray(refs)&&images.length+refs.length<=4&&images.every(trusted),'最多 4 张参考图，外部图片请先上传')
- check(!d.imageCount||d.imageCount===1,'请刷新页面，画布每次生成 1 张')
+ const count=d.imageCount===undefined?1:d.imageCount
+ check(Number.isInteger(count)&&count>=1&&count<=4,'生成数量须为 1–4 张')
  if(refs.length)await productFiles(db,refs,'image',user)
- const id=randomUUID(),now=Date.now()
+ const ids=Array.from({length:count},()=>randomUUID()),now=Date.now()
  const plan={name:'图片生成',single:true,productRefs:refs.map(({id,edited})=>({id,edited})),images,refs:[],prompt}
- await db.prepare("INSERT INTO creative_queue(id,owner,batch,kind,product,plan,state,created,touched) VALUES(?,?,?,'image',?,?,'queued',?,?)").run(id,user.id,id,refs[0]?.id||'',JSON.stringify(plan),now,now)
- return {queued:true,id}
+ // One atomic insert per click. Each canvas job still requests exactly one image.
+ await db.prepare(`INSERT INTO creative_queue(id,owner,batch,kind,product,plan,state,created,touched)
+   SELECT value,?,?,'image',?,?,'queued',?,? FROM json_each(?)`)
+   .run(user.id,ids[0],refs[0]?.id||'',JSON.stringify(plan),now,now,JSON.stringify(ids))
+ return {queued:true,id:ids[0]}
 }
 // Rank only stations authorized for this owner. An offline or empty account cannot block a backup.
 const eligible=`SELECT p.version FROM canvas_stations h JOIN studio_profiles p ON p.version=h.version

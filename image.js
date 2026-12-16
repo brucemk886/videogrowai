@@ -4,7 +4,7 @@ mountStudio("image", `
       <div class="page-header">
         <div>
           <div class="page-title">图片生成</div>
-          <div class="page-desc">9:16 竖图 · 参考图最多 4 张，每条任务只生成 1 张</div>
+          <div class="page-desc">9:16 竖图 · 参考图最多 4 张，每次可生成 1–4 张</div>
         </div>
         <a href="#profiles" class="btn btn-outline btn-sm">管理账号</a>
       </div>
@@ -18,7 +18,7 @@ mountStudio("image", `
       </div>
       <div class="card">
         <div class="card-title">🖼️ 图片生成设置</div>
-        <div class="form-row">
+        <div class="form-row" style="grid-template-columns:repeat(3,minmax(0,1fr))">
           <div class="form-group">
             <label class="form-label">本机接单与素材账号</label>
             <select class="form-select" id="image-account">
@@ -31,8 +31,17 @@ mountStudio("image", `
             <input class="form-input" value="Nano Banana" readonly>
             <div class="form-hint">TikTok Symphony · 文生图 / 图生图</div>
           </div>
+          <div class="form-group">
+            <label class="form-label" for="image-count">生成数量</label>
+            <select class="form-select" id="image-count">
+              <option value="1">1 张</option>
+              <option value="2">2 张</option>
+              <option value="3">3 张</option>
+              <option value="4">4 张</option>
+            </select>
+            <div class="form-hint">同一提示词和参考图，每张独立生成</div>
+          </div>
         </div>
-
 
         <div class="form-group">
           <label class="form-label">图片提示词</label>

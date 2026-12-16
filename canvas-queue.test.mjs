@@ -321,3 +321,24 @@ test('sync translates only changed scenes and refuses untranslated text',async t
  result.englishPrompts=['Breakfast 早餐']
  await assert.rejects(run(),/英文画面/)
 })
+test('one image form submission queues the selected number of independent images atomically',async t=>{
+ const {db,user}=fixture(t)
+ const data={prompt:'same prompt',images:['https://cdn.tiktokcdn.com/reference.jpg']}
+ for(const imageCount of [0,-1,1.5,5,'2',null])await assert.rejects(enqueueImage(db,{...data,imageCount},user),/生成数量/)
+ assert.equal(db.prepare('SELECT count(*) n FROM creative_queue').get().n,0)
+ for(const imageCount of [undefined,1,2,3,4]){
+   const {id}=await enqueueImage(db,{...data,imageCount},user)
+   const tasks=db.prepare('SELECT * FROM creative_queue WHERE batch=?').all(id)
+   assert.equal(tasks.length,imageCount??1)
+   assert.equal(new Set(tasks.map(t=>t.id)).size,tasks.length)
+   assert.ok(tasks.some(row=>row.id===id))
+   for(const row of tasks){
+     const plan=JSON.parse(row.plan)
+     assert.equal(row.owner,user.id)
+     assert.equal(row.state,'queued')
+     assert.equal(plan.prompt,data.prompt)
+     assert.deepEqual(plan.images,data.images)
+     assert.equal(plan.single,true)
+   }
+ }
+})
