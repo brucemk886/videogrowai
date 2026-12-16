@@ -112,7 +112,49 @@ test('production create and batch use the product main image, then appear in sep
  assert.equal((await run('results',{}, {...user,id:'v'})).total,0)
 })
 import {runSchema} from './canvas-direct.mjs'
-import {dispatchImages,collectImages} from './cloud/canvas.mjs'
+import {dispatchImages,collectImages,recheckImage} from './cloud/canvas.mjs'
+test('uncertain image retry uses submission time, checks original result and requeues only once',async t=>{
+ const {db,user}=fixture(t)
+ db.exec(runSchema+';ALTER TABLE studio_profiles ADD COLUMN profile TEXT')
+ const {id}=await enqueueImage(db,{prompt:'cup'},user)
+ db.prepare("UPDATE creative_queue SET state='uncertain',created=0,touched=0 WHERE id=?").run(id)
+ db.prepare("INSERT INTO canvas_runs(id,version,project,node,created) VALUES(?,'first','project','node',?)").run(id,Date.now())
+ let calls=0
+ const check=(key,owner)=>recheckImage(db,{},key,owner,{connect:()=>({api:{}}),output:async()=>{
+   calls++
+   if(calls===1)throw Error('timeout')
+   return {status:'processing',urls:[]}
+ }})
+ const retry=(s=user)=>batches(db,'/studio/batch-action',{action:'retry',id},s,check)
+ const list=async()=> (await batches(db,'/studio/batch-list',{},user,check)).rows[0]
+ assert.ok((await list()).retryIn>290000)
+ await assert.rejects(retry(),/5 分钟/)
+ db.prepare('UPDATE canvas_runs SET created=?').run(Date.now()-300000)
+ db.prepare('UPDATE creative_queue SET touched=?').run(Date.now())
+ assert.equal((await list()).retryIn,0)
+ await assert.rejects(retry({...user,id:'v'}),/任务已变化/)
+ assert.equal(calls,0)
+ await assert.rejects(retry(),/未重新提交/)
+ assert.equal((await list()).state,'uncertain')
+ const attempts=await Promise.allSettled([retry(),retry()])
+ assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1)
+ const row=await list()
+ assert.notEqual(row.id,id)
+ assert.equal(row.state,'queued')
+ assert.equal(row.plan.prompt,'cup')
+})
+test('late TikTok image is restored instead of resubmitting',async t=>{
+ const {db,user}=fixture(t)
+ db.exec(runSchema+';ALTER TABLE studio_profiles ADD COLUMN profile TEXT')
+ const {id}=await enqueueImage(db,{prompt:'cup'},user)
+ db.prepare("UPDATE creative_queue SET state='uncertain' WHERE id=?").run(id)
+ db.prepare("INSERT INTO canvas_runs(id,version,project,node,created) VALUES(?,'first','project','node',0)").run(id)
+ const check=(key,owner)=>recheckImage(db,{},key,owner,{connect:()=>({api:{}}),output:async()=>({urls:['https://image.tiktokcdn.com/cup.jpg']})})
+ const result=await batches(db,'/studio/batch-action',{action:'retry',id},user,check)
+ assert.equal(result.recovered,true)
+ assert.equal(db.prepare('SELECT state FROM creative_queue WHERE id=?').get(id).state,'completed')
+ assert.equal(db.prepare('SELECT count(*) n FROM studio_jobs WHERE id=?').get(id).n,1)
+})
 test('cloud queue only submits once, switches at zero and stores result for submitter',async t=>{
  const {db,user}=fixture(t)
  db.exec(runSchema+';ALTER TABLE studio_profiles ADD COLUMN profile TEXT')

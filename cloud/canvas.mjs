@@ -116,7 +116,8 @@ export async function executeImage(db,vault,ref,options={}){
          await sql("UPDATE creative_queue SET state='queued' WHERE id=? AND state='preparing' AND touched=?").run(id,now)
          return false
        }
-       await sql('UPDATE canvas_runs SET balance=? WHERE id=?').run(balance,id)
+       // Start the retry clock at the billable submission, after preparation.
+       await sql('UPDATE canvas_runs SET balance=?,created=? WHERE id=?').run(balance,Date.now(),id)
        const ok=await sql(`UPDATE creative_queue SET state='sending',touched=? WHERE id=? AND state='preparing' AND touched=? AND json_extract(plan,'$.claim')=?
          AND EXISTS(SELECT 1 FROM canvas_runs WHERE id=? AND project=? AND node=? AND execution IS NULL)
          AND EXISTS(${pool} AND p.version=?) RETURNING id`).get(Date.now(),id,now,ref.claim,id,project,nodeID,job.owner,row.version)
@@ -130,6 +131,26 @@ export async function executeImage(db,vault,ref,options={}){
    else await sql("UPDATE creative_queue SET state='failed',error=? WHERE id=? AND state='preparing' AND touched=?").run(reason,job.id,now)
  }
 }
+async function readImage(db,vault,job,options){
+ const {api}=(options.connect??connect)(job,vault)
+ const result=await (options.output??singleOutput)(api,{projectID:job.project,nodeID:job.node})
+ if(result.urls.length===0&&result.status==='processing')return false
+ if(result.urls.length!==1||!trusted(result.urls[0]))throw Error('图片结果异常')
+ const sql=q=>db.prepare(q)
+ await sql(`INSERT OR IGNORE INTO studio_jobs SELECT id,owner,'image',?,'',json_extract(plan,'$.prompt'),created,'completed',?,'[]'
+   FROM creative_queue WHERE id=? AND state IN ('sending','uncertain')`).run(job.version,JSON.stringify(result.urls),job.id)
+ await sql("UPDATE creative_queue SET state='completed',error='',touched=? WHERE id=? AND state IN ('sending','uncertain')").run(Date.now(),job.id)
+ return true
+}
+export async function recheckImage(db,vault,id,owner,options={}){
+ const job=await db.prepare(`SELECT q.id,r.project,r.node,r.version,p.profile FROM creative_queue q
+   JOIN canvas_runs r ON r.id=q.id JOIN studio_profiles p ON p.version=r.version
+   WHERE q.id=? AND q.owner=? AND q.kind='image' AND q.state='uncertain'
+   AND EXISTS(${eligible} AND p.version=r.version)`).get(id,owner)
+ if(!job)throw Error('无法核对原画布，请刷新任务并检查账号授权')
+ try{return await readImage(db,vault,job,options)}
+ catch{throw Error('暂时无法核对 TikTok 结果，未重新提交，请稍后再试')}
+}
 export async function collectImages(db,vault,options={}){
  const sql=q=>db.prepare(q)
  // Result-page checks only poll visible runs. Claim before network I/O so
@@ -139,7 +160,7 @@ export async function collectImages(db,vault,options={}){
  const cutoff=Date.now()-12000
  const args=[Date.now()-86400000]
  if(visible)args.push(JSON.stringify(visible),cutoff)
- const jobs=await sql(`SELECT q.id,q.owner,q.created,r.created AS started,q.plan,r.project,r.node,r.version,p.profile FROM canvas_runs r
+ const jobs=await sql(`SELECT q.id,r.created AS started,r.project,r.node,r.version,p.profile FROM canvas_runs r
  JOIN creative_queue q ON q.id=r.id JOIN studio_profiles p ON p.version=r.version
  WHERE q.kind='image' AND q.state IN ('sending','uncertain') AND r.created>?
  ${visible?'AND q.id IN (SELECT value FROM json_each(?)) AND q.touched<?':''}
@@ -147,13 +168,9 @@ export async function collectImages(db,vault,options={}){
  await Promise.all(jobs.map(async job=>{
    if(visible&&!await sql("UPDATE creative_queue SET touched=? WHERE id=? AND state IN ('sending','uncertain') AND touched<? RETURNING id").get(Date.now(),job.id,cutoff))return
    try{
-     const {api}=(options.connect??connect)(job,vault)
-     const result=await (options.output??singleOutput)(api,{projectID:job.project,nodeID:job.node})
-     if(result.urls.length!==1||!trusted(result.urls[0]))return
-     await sql("INSERT OR IGNORE INTO studio_jobs VALUES(?,?,'image',?,'',?,?,'completed',?,'[]')").run(job.id,job.owner,job.version,JSON.parse(job.plan).prompt,job.created,JSON.stringify(result.urls))
-     await sql("UPDATE creative_queue SET state='completed',error='',touched=? WHERE id=?").run(Date.now(),job.id)
+     await readImage(db,vault,job,options)
    }catch{}finally{
-     await sql("UPDATE creative_queue SET touched=?,state=CASE WHEN ? THEN 'uncertain' ELSE state END WHERE id=? AND state IN ('sending','uncertain')").run(Date.now(),Number(job.started<Date.now()-600000),job.id)
+     await sql("UPDATE creative_queue SET touched=?,state=CASE WHEN ? THEN 'uncertain' ELSE state END WHERE id=? AND state IN ('sending','uncertain')").run(Date.now(),Number(job.started<=Date.now()-300000),job.id)
    }
  }))
 }

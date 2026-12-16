@@ -18,7 +18,8 @@ function publicPlan(raw){
  delete p.images
  return p
 }
-export async function batches(db,path,d,s){
+const retryDelay=5*60*1000
+export async function batches(db,path,d,s,recheckImage){
  const kinds=['image','movie'].filter(k=>allowed(s,k))
  permit(kinds.length)
  const stmt=q=>db.prepare(q)
@@ -55,7 +56,9 @@ export async function batches(db,path,d,s){
    const pages=Math.max(1,Math.ceil(counts[mode]/5)),current=Math.min(page,pages)
    const selected=await stmt('SELECT batch FROM ('+grouped+') WHERE '+(conditions[mode]||'1')+' ORDER BY created DESC,batch LIMIT 5 OFFSET ?').all(...params,(current-1)*5)
    const batches=JSON.stringify(selected.map(r=>r.batch))
-   const rows=await stmt('SELECT id,batch,kind,product,plan,state,created,error,EXISTS(SELECT 1 FROM studio_jobs WHERE id=creative_queue.id) AS hasJob FROM creative_queue WHERE '+scope+' AND batch IN (SELECT value FROM json_each(?)) ORDER BY created DESC,batch,rowid').all(...params,batches)
+   const started=recheckImage?"CASE WHEN kind='image' AND state='uncertain' THEN (SELECT created FROM canvas_runs WHERE id=creative_queue.id) END":"NULL"
+   const rows=await stmt('SELECT id,batch,kind,product,plan,state,created,error,'+started+' AS submitted,EXISTS(SELECT 1 FROM studio_jobs WHERE id=creative_queue.id) AS hasJob FROM creative_queue WHERE '+scope+' AND batch IN (SELECT value FROM json_each(?)) ORDER BY created DESC,batch,rowid').all(...params,batches)
+   for(const row of rows)if(row.submitted!=null&&!row.hasJob)row.retryIn=Math.max(0,row.submitted+retryDelay-Date.now())
    const covers=rows.length?await stmt('SELECT id,thumb FROM products WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...new Set(rows.map(r=>r.product))])):[]
    return {page:current,pages,counts,covers,more:current<pages,rows:rows.map(r=>({...r,plan:publicPlan(r.plan)}))}
  }
@@ -69,7 +72,17 @@ export async function batches(db,path,d,s){
        const plan=JSON.parse(failed.plan)
        if(plan.origin)check(!await refreshReferences(db,plan,failed.product),'产品资料已更新，请到生成结果中重新生成并确认当前参考图')
      }
-     const updated=await stmt("UPDATE creative_queue SET id=?,state='queued',error='',touched=? WHERE "+scope+" AND id=? AND state='failed' AND "+`(
+     if(!failed){
+       check(recheckImage&&kinds.includes('image'),'任务已变化，请刷新队列')
+       const job=await stmt(`SELECT r.created FROM creative_queue q JOIN canvas_runs r ON q.id=r.id
+         WHERE q.owner=? AND q.id=? AND q.kind='image' AND q.state='uncertain'
+         AND NOT EXISTS(SELECT 1 FROM studio_jobs WHERE id=q.id)`).get(s.id,d.id)
+       check(job,'任务已变化，请刷新队列')
+       check(Date.now()>=job.created+retryDelay,'提交 TikTok 满 5 分钟后可重新生成')
+       if(await recheckImage(d.id,s.id))return {ok:true,recovered:true}
+     }
+     const condition=failed?"state='failed'":"state='uncertain' AND kind='image' AND NOT EXISTS(SELECT 1 FROM studio_jobs WHERE id=creative_queue.id)"
+     const updated=await stmt("UPDATE creative_queue SET id=?,state='queued',plan=json_remove(plan,'$.claim','$.station'),error='',touched=? WHERE "+scope+" AND id=? AND "+condition+" AND "+`(
        json_extract(plan,'$.origin') IS NULL OR NOT EXISTS(
          SELECT 1 FROM creative_queue newer WHERE newer.owner=creative_queue.owner
          AND json_extract(newer.plan,'$.origin')=json_extract(creative_queue.plan,'$.origin')
@@ -77,7 +90,7 @@ export async function batches(db,path,d,s){
          AND newer.rowid>creative_queue.rowid
        ))`).run(randomUUID(),Date.now(),...params,d.id)
      check(changes(updated),'任务已变化')
-     return {ok:true}
+     return {ok:true,queued:true}
    }
    const result=await stmt("UPDATE creative_queue SET state=?,touched=?,error='' WHERE "+scope+" AND "+(d.batch?'batch':'id')+"=? AND state IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM studio_jobs WHERE id=creative_queue.id)").run(to,Date.now(),...params,d.batch||d.id,JSON.stringify(from.split(',')))
    check(changes(result),'任务已变化，请刷新队列')

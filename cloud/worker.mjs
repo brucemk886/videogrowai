@@ -1,6 +1,6 @@
 import {WorkerEntrypoint} from 'cloudflare:workers'
-import {dispatchImages,executeImage,collectImages} from './canvas.mjs'
-import {drain} from '../batch.mjs'
+import {dispatchImages,executeImage,collectImages,recheckImage} from './canvas.mjs'
+import {drain,batches} from '../batch.mjs'
 import {visibleTask as publicRecord,taskUpdates} from '../task-detail.mjs'
 import {galleryTask} from '../gallery.mjs'
 import {cloudRequest} from './request.mjs'
@@ -75,7 +75,14 @@ export default {
      const lock=path==='/studio/create'
      if(lock){check(!pending.has(s.id),'正在提交，请勿重复操作');pending.add(s.id)}
      try{
-       const output=await studioService(db,cloudRequest,v,env.KIE_API_KEY)(path,d,s,verify)
+       const output=path==='/studio/batch-list'||path==='/studio/batch-action'
+         ?await batches(db,path,d,s,async(id,owner)=>{
+           const found=await recheckImage(db,v,id,owner)
+           await verify()
+           return found
+         })
+         :await studioService(db,cloudRequest,v,env.KIE_API_KEY)(path,d,s,verify)
+       if(path==='/studio/batch-action'&&output.queued)ctx.waitUntil(fillSlots(db,v,ctx))
        if(d.kind==='image'&&(path==='/studio/create'||path==='/studio/batch-add'||(path==='/studio/regenerate'&&output.queued)))ctx.waitUntil(fillSlots(db,v,ctx))
        if(path==='/studio/results'&&output.canvasPending){
          const visible=output.jobs.filter(j=>j.status==='canvas:sending'||j.status==='canvas:uncertain').map(j=>j.id)

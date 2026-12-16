@@ -1693,16 +1693,29 @@ if(can('topics'))(function(){
    return r.idea||text.match(/创意任务：([^\n]+)/)?.[1]||text.match(/[“"]([^”"\n]{4,90})[”"]/)?.[1]||
      text.split('\n').find(v=>/开场|切入|购买疑问/.test(v))||text.split('\n')[0]
  }
- const control=(label,action,target)=>btn(label,async e=>{
+ const control=(label,action,target,uncertain=false)=>btn(label,async e=>{
    if(changing)return
-   if((action==='cancel'||action==='retry')&&!confirm(action==='cancel'?'确认取消尚未提交的任务？':'重新生成可能消耗积分，确认重试？'))return
+   if((action==='cancel'||action==='retry')&&!confirm(action==='cancel'?'确认取消尚未提交的任务？':uncertain?'将先核对 TikTok。若还没有图片，将仅重新生成这一张。原任务可能仍会完成并重复扣费，确认继续？':'重新生成可能消耗积分，确认重试？'))return
    const button=e.currentTarget
    changing=true;button.disabled=true
-   try{await call('action',{action,...target});notice.textContent=''}
+   if(uncertain)button.textContent='核对中…'
+   try{
+     const result=await call('action',{action,...target})
+     notice.textContent=result.recovered?'已找回 TikTok 原图，未重复提交。':''
+   }
    catch(e){notice.textContent=e.message}
    finally{button.disabled=false;changing=false}
    await load()
  })
+ function tickRetries(){
+   for(const button of entries.querySelectorAll('button[data-retry-at]')){
+     const seconds=Math.max(0,Math.ceil((Number(button.dataset.retryAt)-performance.now())/1000))
+     button.disabled=seconds>0
+     button.textContent=seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' 后可重试':'重新生成'
+     if(!seconds)delete button.dataset.retryAt
+   }
+ }
+ setInterval(tickRetries,1000)
  function batchCard(part,cover,open){
    const {plan,kind,batch,created}=part[0],total=part.length
    const card=node('section','','qCard'),head=node('div','','queueHead'),body=node('div','','qBody')
@@ -1741,21 +1754,27 @@ if(can('topics'))(function(){
    head.prepend(toggle);head.append(actions)
    const common=part.every(t=>queueTags(t.plan)===queueTags(plan))
    if(common&&queueTags(plan))body.append(node('div',queueTags(plan),'qBrief'))
-   part.forEach(({id,plan:r,state,error,hasJob},i)=>{
+   part.forEach(({id,plan:r,state,error,hasJob,retryIn},i)=>{
      const row=node('div','','queueItem'),detail=node('details'),summary=node('summary')
      detail.dataset.task=id;detail.open=open.has(id)
      const label=node('div',titleFor(r),'qTitle')
      summary.append(label)
      if(!common)summary.append(node('small',queueTags(r)))
      detail.append(summary,node('p',r.prompt))
-     const message=kind==='image'&&state==='queued'?'等待授权画布接单':state==='uncertain'?'平台可能已接收，请先核对生成记录，避免重复扣费':state==='failed'&&hasJob===0&&error==='后台处理异常，请核对配置'?'提交前准备失败，未发送生成请求':error
+     const message=Number.isFinite(retryIn)?'提交 TikTok 满 5 分钟可重新生成，重试前会自动核对原图。':kind==='image'&&state==='queued'?'等待授权画布接单':state==='uncertain'?'平台可能已接收，请先核对生成记录，避免重复扣费':state==='failed'&&hasJob===0&&error==='后台处理异常，请核对配置'?'提交前准备失败，未发送生成请求':error
      const content=node('div','','qContent')
      content.append(detail)
      if(message)content.append(node('div',message,'qError'))
      const status=node('strong',states[state]||state,'qState qs-'+state)
      row.append(node('span',String(i+1).padStart(2,'0'),'qNumber'),content,status)
      if(state==='queued'||state==='paused')row.append(control('取消','cancel',{id}))
-     if(state==='failed')row.append(control('重试','retry',{id}))
+     if(state==='failed')row.append(control(kind==='image'?'重新生成':'重试','retry',{id}))
+     if(Number.isFinite(retryIn)){
+       const retry=control('重新生成','retry',{id},true)
+       retry.dataset.retryAt=performance.now()+retryIn
+       retry.title='从提交 TikTok 起计时 5 分钟，重试前自动核对原图'
+       row.append(retry)
+     }
      body.append(row)
    })
    card.append(head,body)
@@ -1780,6 +1799,7 @@ if(can('topics'))(function(){
        batches.get(row.batch).push(row)
      }
      entries.replaceChildren(...Array.from(batches.values(),part=>batchCard(part,covers.get(part[0].product),open)))
+     tickRetries()
      if(!data.rows.length){
        const empty=node('section','','qEmpty')
        empty.append(node('h2',queueFilter==='total'?'还没有批量任务':'暂无符合条件的批次'))

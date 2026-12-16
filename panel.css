@@ -496,7 +496,7 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .qFold:before,.queueItem summary:before{content:"";display:block;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
 .qFold[aria-expanded=true]:before,.queueItem details[open] summary:before{transform:rotate(45deg)}
 .qBrief{padding:9px 24px;background:#f7f8fc;color:#63708a;border-block:1px solid #eef0f7}
-.queueItem{display:grid;grid-template-columns:34px minmax(0,1fr) 92px 52px;gap:12px;align-items:start;padding:12px 22px;min-height:53px;border-bottom:1px solid #eff1f7}
+.queueItem{display:grid;grid-template-columns:34px minmax(0,1fr) 92px 122px;gap:12px;align-items:start;padding:12px 22px;min-height:53px;border-bottom:1px solid #eff1f7}
 .queueItem:last-child{border-bottom:none}
 .queueItem:hover{background:#fafbfe}
 .qNumber{align-self:start;line-height:28px;font-size:12px;color:#8995ac}
@@ -516,7 +516,7 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .qs-preparing,.qs-sending,.qs-processing,.qs-checking{--tone:#8e85ea;--wash:#eeedff;--ink:#554ac9}
 #queue .queueItem button{padding:4px 9px;color:#59647c;border-color:transparent}
 #queue .queueItem button:hover{border-color:#dddaf9;color:#5346cd}
-#queue .queueItem:has(.qs-failed) button{color:#5346cd;border-color:#dedbf9}
+#queue .queueItem:is(:has(.qs-failed),:has(.qs-uncertain)) button:enabled{color:#5346cd;border-color:#dedbf9}
 .qEmpty{text-align:center;padding:56px}
 .qEmpty h2{margin-bottom:12px}
 @media(max-width:1250px){.qActions{min-width:0}.queueHead{gap:10px}.qProgress{margin:0}.qIdentity small{display:block}.qToolbar small{font-size:12px}}
