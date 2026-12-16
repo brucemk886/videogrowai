@@ -47,6 +47,16 @@
 <div hidden id="publish">
 <form id="editor"><section>
 <div class="row"><h2 id="materialHeading">视频素材</h2><button type="button" id="switchVideo" class="end" hidden>切换到视频</button><button type="button" class="end green" id="mode">使用链接</button></div>
+<div id="albumSchedule" hidden>
+<div class="scheduleFields">
+<label>起始时间<input id="albumStart" disabled type="datetime-local"></label>
+<label>每天发布（条）<input id="albumDaily" disabled type="number" min="1" step="1" value="7"></label>
+<label>间隔（分钟）<input id="albumGap" disabled type="number" min="1" step="1" value="30"></label>
+</div>
+<small id="albumZone"></small>
+<div id="albumSlots"></div>
+<small>按勾选顺序排期。点选一行可编辑该组图片和文案。账号、商品和同款设置对整批生效。</small>
+</div>
 <div id="pickedPreview" hidden><div class="row"><strong id="pickedLabel"></strong><button class="end" type="button" id="replacePicked">更换素材</button></div><div id="pickedStrip"></div></div>
 <label class="drop" id="drop"><strong>⇧</strong><div id="filename">点击选择或拖入视频</div><small>MP4 · 最大 500 MB</small><input type="file" hidden id="file" accept=".mp4"></label>
 <input type="url" hidden id="url" placeholder="粘贴可直接下载的 HTTPS 视频地址" style="margin-top:14px">
@@ -84,7 +94,7 @@
 <label for="soundVolume">同款音量（%）</label>
 <input type="number" id="soundVolume" min="0" max="100" value="80" disabled>
 </div></div>
-<label>发布时间</label><div class="row"><button type="button" id="now" class="selected">立即发布</button><button type="button" id="later">定时发布</button><input type="datetime-local" id="date" hidden style="flex:1"></div>
+<label id="timeLabel">发布时间</label><div class="row" id="timeRow"><button type="button" id="now" class="selected">立即发布</button><button type="button" id="later">定时发布</button><input type="datetime-local" id="date" hidden style="flex:1"></div>
 <label><input type="checkbox" id="ai"> 标记为 AI 生成内容</label>
 <button class="primary" id="submitBtn">连接 GeeLark 后发布</button><div id="msg" role="status"></div></section>
 <section><div class="row"><h2 id="mediaPreviewHeading">视频预览</h2><small class="end">9 : 16</small></div>

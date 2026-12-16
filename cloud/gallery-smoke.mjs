@@ -127,6 +127,56 @@ try{
    assert.deepEqual(layout,[0,120,0,0,0,0,0,0])
    if(width===1440&&process.env.HISTORY_PREVIEW)await page.screenshot({path:process.env.HISTORY_PREVIEW,clip:{x:232,y:120,width:1190,height:500}})
  }
+ await page.evaluate(()=>{
+   window.sent=[]
+   window.offerExpired=()=>false
+   selectedTarget=targetsList[0];trigger.disabled=false
+   api=async(path,d)=>{
+     if(path==='publish'){sent.push(d);if(sent.length===3)throw Error('mock failure');return {id:String(sent.length)}}
+     if(path!=='studio/results')throw Error(path)
+     const ids=d.page===2?[4,5,6]:[0,1,2,3]
+     return {page:d.page,pages:2,channels:[],total:7,jobs:ids.flatMap(i=>[3,1,2,0].map(k=>({
+       id:'job'+i+'-'+k,kind:'image',created:1,status:'completed',prompt:'image',productName:'test',
+       urls:['data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='],
+       album:{id:'album'+i,group:i+1,size:4,index:k,title:'Title '+i,caption:'Text '+i,tags:'#tag',role:'scene'}
+     })))}
+   }
+   location.hash='results'
+ })
+ await page.waitForSelector('.albumPick',{timeout:3000})
+ await page.evaluate(()=>{
+   const picks=document.querySelectorAll('.albumPick')
+   for(const i of [2,0,1,3,1,1])picks[i].click()
+   $('resultNext').click()
+ })
+ await page.waitForFunction(()=>document.querySelectorAll('.albumPick').length===3)
+ await page.evaluate(()=>{
+   document.querySelectorAll('.albumPick').forEach(p=>p.click())
+   $('publishSelected').click()
+ })
+ await page.waitForSelector('#publish:not([hidden]) #albumSlots button',{timeout:3000})
+ const first=await page.evaluate(()=>{
+   $('albumStart').value='2035-05-10T09:00'
+   $('albumStart').oninput()
+   const day=albumTimes($('albumStart').value,7,30,8)
+   if(day[7]-day[0]!==86400||$('albumSlots').children.length!==7)throw Error('daily slots')
+   $('caption').value='edited first'
+   $('albumSlots').children[1].click()
+   $('productId').value='123'
+   $('submitBtn').click()
+   return day[0]
+ })
+ await page.waitForFunction(()=>sent.length===7&&!busy,{timeout:3000})
+ const batch=await page.evaluate(()=>sent)
+ for(const [k,i] of [2,0,3,1,4,5,6].entries()){
+   const task=batch[k]
+   assert.equal(task.videoTitle,'Title '+i)
+   assert.equal(task.videoDesc,k?'Text '+i+'\n#tag':'edited first')
+   assert.equal(task.productId,'123')
+   assert.equal(task.scheduleAt,first+1800*k)
+   assert.deepEqual(task.sources.map(v=>v.id),[0,1,2,3].map(n=>'job'+i+'-'+n))
+ }
+ assert.equal(await page.evaluate(()=>$('submitBtn').disabled&&$('msg').textContent.includes('6 / 7')),true)
  assert.deepEqual(errors,[])
  console.log('gallery UI passed, 20 images, 4 posts, 4 accounts, overrides, direct photo navigation and reorder')
 }finally{await browser.close()}

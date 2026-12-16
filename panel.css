@@ -598,3 +598,16 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .albumPublish label:last-child{grid-column:1/-1}
 .albumPublish input,.albumPublish textarea{min-width:0;font-size:14px}
 .albumGrid{align-items:start;gap:12px}
+
+#albumSchedule{margin-top:14px}
+.scheduleFields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-bottom:8px}
+.scheduleFields label{display:grid;gap:6px;margin:0;min-width:0}
+.scheduleFields input{width:100%;min-width:0}
+#albumSlots{display:grid;gap:5px;max-height:335px;overflow:auto;margin:10px 0}
+#albumSlots button{display:grid;grid-template-columns:26px 30px minmax(0,1fr) auto;align-items:center;text-align:left;gap:8px;padding:5px 10px}
+#albumSlots button[aria-pressed=true]{background:#f1efff;border-color:var(--accent)}
+#albumSlots img{width:28px;height:32px;object-fit:cover;border-radius:4px}
+#albumSlots span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#albumSlots time{font-variant-numeric:tabular-nums;color:#5145bc}
+#albumSchedule small{display:block;line-height:1.5}
+#editor #timeRow[hidden]{display:none}

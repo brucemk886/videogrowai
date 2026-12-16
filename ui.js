@@ -206,7 +206,12 @@ $('login').onsubmit=async e=>{
  }catch(e){$('err').textContent=e.message}finally{$('login').querySelector('.primary').disabled=false}
 }
 $('reload').onclick=()=>account?phones().catch(e=>msg(e.message)):$('connect').click()
+let albumSchedule=null
 function update(){
+ if(albumSchedule){
+   $('submitBtn').textContent='确认排期 · '+albumSchedule.rows.length+' 条图集'
+   return
+ }
  $('submitBtn').textContent=!account?(isAdmin?'连接 GeeLark 后发布':'等待管理员连接 GeeLark'):date.hidden?'立即发布':'创建定时任务'
  $('later').className=date.hidden?'':'selected'
  $('now').className=date.hidden?'selected':''
@@ -243,7 +248,7 @@ function showPhotos(index=0){
  const strip=$('pickedStrip')
  strip.replaceChildren()
  pickedSources=photoItems.map(({id,index})=>({id,index}))
- $('pickedLabel').textContent='已选 '+photoItems.length+' 张 · 第一张为首图'
+ $('pickedLabel').textContent=(albumSchedule?'图集 '+(albumSchedule.active+1)+' · ':'已选 ')+photoItems.length+' 张 · 第一张为首图'
  function preview(i){
    $('photoPreview').src=photoItems[i].url
    Array.from(strip.children).forEach((tile,k)=>tile.classList.toggle('current',k===i))
@@ -270,6 +275,16 @@ function showPhotos(index=0){
  preview(index)
 }
 function resetPicked(){
+ if(albumSchedule){
+   albumSchedule=null
+   $('albumSchedule').hidden=true
+   $('albumSlots').replaceChildren()
+   $('timeRow').hidden=$('timeLabel').hidden=false
+   for(const id of ['albumDaily','albumStart','albumGap'])$(id).disabled=true
+   $('submitBtn').disabled=false
+   $('caption').value=''
+   update()
+ }
  if(photoItems.length){photoItems=[];photoMode(false)}
  pickedSources=undefined
  $('editor').classList.remove('hasPicked')
@@ -518,6 +533,7 @@ $('editor').onsubmit=async e=>{
  }else if(upload?!file:!/^https:\/\//i.test(data.video))return msg('请先选择视频或填写 HTTPS 直链')
  if(trigger.disabled)return msg('正在同步发布账号，请稍候')
  if(!selectedTarget?.value)return msg('请选择发布账号')
+ if(albumSchedule)return sendAlbumSchedule({...data,name:selectedTarget.label})
  if(!date.hidden&&!(data.scheduleAt>Date.now()/1000))return msg('请选择未来的发布时间')
  const name=selectedTarget.label
  if(!confirm((photo?'图文 · '+photoItems.length+' 张图片\n':'')+'确认通过 '+name+' '+(date.hidden?'立即发布':new Date(date.value).toLocaleString()+' 发布')+'？'+(productId?'\n挂载商品：'+productId+'\n':'')+'请确认 TikTok 账号，任务可能消耗 GeeLark 额度。'))return
