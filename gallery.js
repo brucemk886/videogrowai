@@ -153,7 +153,7 @@ function openGallery(items,grouped,onSent){
        n.oninput();wrap.insertBefore(counter,n)
        wrap.style.gridColumn='1 / -1'
      }
-     fields[key]=n;host.append(wrap)
+     n.dataset.field=key;fields[key]=n;host.append(wrap)
      return n
    }
    if(photo)field('videoTitle','图集标题','text',90).placeholder='最多 90 字'
@@ -173,7 +173,15 @@ function openGallery(items,grouped,onSent){
    field('when','发布时间 · 留空立即发布','datetime-local')
    return ()=>Object.fromEntries(Object.entries(fields).map(([key,n])=>[key,n.type==='checkbox'?n.checked:n.value.trim()]))
  }
- const common=settings(q('.gCommon')),mode=q('.gMode')
+ const binding=sharedProduct(items)
+ const common=settings(q('.gCommon'),{productId:binding?.sku,productTitle:binding?.titles[0]}),mode=q('.gMode')
+ const commonFields=q('.gCommon').querySelectorAll('[data-field=productId],[data-field=productTitle]')
+ let rotate=!!binding?.titles.length
+ for(const field of commonFields)field.addEventListener('input',()=>{
+   if(field.dataset.field==='productId'&&binding)commonFields[1].value=''
+   rotate=false
+ })
+ if(binding?.titles.length>1)q('.gCommon').append(el('small','商品标题按顺序轮换，编辑统一标题后整批使用所填标题。'))
  function targets(){
    const list=q('.gTargets'),search=q('.gSearch').value.trim().toLowerCase(),group=q('.gGroup').value
    list.replaceChildren()
@@ -206,7 +214,7 @@ function openGallery(items,grouped,onSent){
      target.onchange=()=>{assigned.set(c,target.value);mode.value='manual'}
      const change=btn(overrides.has(c)?'恢复统一设置':'单独设置',()=>{
        if(overrides.has(c))overrides.delete(c)
-       else overrides.set(c,settings(custom,common()))
+       else overrides.set(c,settings(custom,{...common(),...(rotate?{productTitle:binding.titles[columns().indexOf(c)%binding.titles.length]}:{})}))
        plans()
      })
      if(photo){
@@ -259,7 +267,7 @@ function openGallery(items,grouped,onSent){
    if(scope!==account)throw Error('连接已变更，请重新打开')
    const seen=new Map(),gap=Number(q('.gGap').value)
    if(!Number.isSafeInteger(gap)||gap<0)throw Error('间隔请填写非负整数')
-   const result=columns().map(c=>{
+   const result=columns().map((c,i)=>{
      const a=selected.get(assigned.get(c)),v=(overrides.get(c)||common)()
      if(!a)throw Error('请为每条任务分配账号，可选择轮流分配')
      const n=seen.get(a.value)||0
@@ -267,7 +275,7 @@ function openGallery(items,grouped,onSent){
      const when=v.when?Date.parse(v.when):Date.now()
      if(v.when&&!(when>Date.now()))throw Error('定时发布请选择未来时间')
      const data={kind:photo?'image':'movie',name:a.label,[isAdmin?'envId':'handle']:a.value,
-       videoDesc:v.videoDesc,productId:v.productId,productTitle:v.productTitle,markAI:v.markAI,
+       videoDesc:v.videoDesc,productId:v.productId,productTitle:rotate&&!overrides.has(c)?binding.titles[i%binding.titles.length]:v.productTitle,markAI:v.markAI,
        sources:rows.map(row=>({id:row[c].id,index:row[c].index}))}
      const offset=overrides.has(c)&&v.when?0:gap*n*60
      if(v.when||offset)data.scheduleAt=Math.floor(when/1000)+offset
@@ -344,6 +352,7 @@ function albumTimes(start,daily,gap,count){
 function saveAlbumSlot(){
  const row=albumSchedule.rows[albumSchedule.active]
  if(!row||albumSchedule.locked)return
+ row.productTitle=$('productTitle').value.trim()
  row.items=photoItems.slice()
  row.title=$('galleryTitle').value
  row.caption=$('caption').value
@@ -356,6 +365,7 @@ function editAlbumSlot(i){
  batch.active=i
  batch.rows.forEach((r,k)=>r.button.setAttribute('aria-pressed',String(i===k)))
  showPicked(row.items)
+ $('productTitle').value=row.productTitle||''
  $('galleryTitle').value=row.title
  $('galleryTitle').oninput()
  $('caption').value=row.caption
@@ -406,6 +416,7 @@ function openAlbumSchedule(groups){
  })
  albumSchedule={rows,active:-1,locked:false}
  editAlbumSlot(0)
+ bindPublishProduct(sharedProduct(groups.flat()))
  previewAlbumTimes()
  update()
  msg(groups.some(g=>offerExpired(g[0].album))?'部分图集优惠已过期，请核对图片和文案。':'请选择起始时间和发布账号。')
@@ -416,7 +427,7 @@ async function sendAlbumSchedule(common){
  saveAlbumSlot()
  const times=previewAlbumTimes()
  if(!times)return msg($('albumZone').textContent)
- const tasks=batch.rows.map((row,i)=>({...common,videoTitle:row.title.trim(),videoDesc:row.caption,scheduleAt:times[i],sources:row.items.map(({id,index})=>({id,index}))}))
+ const tasks=batch.rows.map((row,i)=>({...common,productTitle:row.productTitle||undefined,videoTitle:row.title.trim(),videoDesc:row.caption,scheduleAt:times[i],sources:row.items.map(({id,index})=>({id,index}))}))
  const invalid=tasks.findIndex(t=>t.videoDesc.length>4000||t.videoTitle.length>90||!t.sources.length)
  if(invalid>=0)return msg('请核对图集 '+(invalid+1)+' 的图片及文案长度')
  if(!confirm(['确认向 '+common.name+' 提交 '+tasks.length+' 条独立图集？',new Date(times[0]*1000).toLocaleString()+' 至 '+new Date(times.at(-1)*1000).toLocaleString(),common.productId?'全部挂载商品 '+common.productId:'不挂载商品','任务可能消耗 GeeLark 额度。请保持页面打开直到提交完成。'].join('\n')))return

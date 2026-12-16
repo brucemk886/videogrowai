@@ -228,7 +228,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      const channels=admin?await db.prepare('SELECT DISTINCT '+fields+from+'WHERE '+scope+' ORDER BY submitter,p.name').all(...params):[]
      const publication=d.publication??'unpublished'
      check(['unpublished','published','all'].includes(publication),'发布状态无效')
-     let filter=from+'LEFT JOIN creative_queue cq ON cq.id=j.id AND cq.owner=j.owner LEFT JOIN published pub ON pub.jobId=j.id WHERE '+scope
+     let filter=from+'LEFT JOIN creative_queue cq ON cq.id=j.id AND cq.owner=j.owner LEFT JOIN products pr ON pr.id=cq.product LEFT JOIN published pub ON pub.jobId=j.id WHERE '+scope
      if(d.batch){filter+=' AND cq.batch=?';params.push(String(d.batch))}
      if(d.source==='queue')filter+=" AND cq.id IS NOT NULL AND coalesce(json_extract(cq.plan,'$.single'),0)=0"
      if(d.source==='single')filter+=" AND (cq.id IS NULL OR json_extract(cq.plan,'$.single')=1)"
@@ -247,20 +247,23 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
        SELECT * FROM (
          SELECT j.*,pub.indices,${album} AS album,
            CASE WHEN json_extract(cq.plan,'$.single')=1 THEN NULL ELSE cq.batch END AS batch,
-           json_extract(cq.plan,'$.name') AS productName,${fields},
+           json_extract(cq.plan,'$.name') AS productName,pr.id AS boundProduct,pr.sku AS boundSku,json_extract(pr.marketing,'$.titles') AS boundTitles,${fields},
            dense_rank() OVER (ORDER BY j.created DESC,${unit}) AS position
          ${filter}
        ) WHERE position BETWEEN ? AND ? ORDER BY position,json_extract(album,'$.index')`).all(...params,(page-1)*12+1,page*12)
-     for(const row of rows)if(row.album)row.album=JSON.parse(row.album)
+     for(const row of rows){
+       if(row.album)row.album=JSON.parse(row.album)
+       if(row.boundProduct&&row.boundSku)row.binding={id:row.boundProduct,sku:row.boundSku,name:row.productName,titles:JSON.parse(row.boundTitles||'[]')}
+     }
      const canvasPending=rows.some(row=>['canvas:queued','canvas:preparing','canvas:sending','canvas:uncertain'].includes(row.status))
-     if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),...(row.batch?{batch:row.batch,productName:row.productName,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
+     if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
      for(const row of [...channels,...rows]){
        const share=delegated.find(a=>a.version===row.channel)
        if(share){row.originalId=share.originalId;row.accountId=share.accountId}
        else if(!admin&&row.profileOwner!==s.id){row.accountId=null;row.name=null}
        delete row.profileOwner
      }
-     return {canvasPending,channels,total,page,pages,jobs:rows.map(row=>({...publicJob(row),...(row.batch?{batch:row.batch,productName:row.productName,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,channel:row.channel,originalId:row.originalId,accountId:row.accountId,name:row.name,submitter:row.submitter,active:!!row.accountId}))}
+     return {canvasPending,channels,total,page,pages,jobs:rows.map(row=>({...publicJob(row),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,channel:row.channel,originalId:row.originalId,accountId:row.accountId,name:row.name,submitter:row.submitter,active:!!row.accountId}))}
    }
    const kind=d.kind
    permit(['image','movie'].includes(kind)&&allowed(s,kind))

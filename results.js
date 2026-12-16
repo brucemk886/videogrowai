@@ -90,6 +90,7 @@ if(can('results')){
    if($('url').hidden!==photo)$('mode').click()
    $('url').value=photo?'':items[0].url
    showPicked(items)
+   bindPublishProduct(sharedProduct(items))
    if(album){
      $('galleryTitle').value=(album.title||album.theme||'').slice(0,90)
      $('caption').value=[album.caption,album.promo&&!offerExpired(album)?album.promo:'',album.tags].filter(Boolean).join('\n')
@@ -160,7 +161,7 @@ if(can('results')){
          const key=j.id+':'+i,label=node('label','','pickMedia'),check=node('input')
          check.type='checkbox';check.value=key
          check.setAttribute('aria-label','选择'+title+(i+1))
-         const entry={album:j.album,id:j.id,index:i,kind:j.kind,url,prompt:j.prompt}
+         const entry={binding:j.binding,album:j.album,id:j.id,index:i,kind:j.kind,url,prompt:j.prompt}
          if(chosen.has(key))chosen.set(key,entry)
          check.onchange=()=>{
            if(check.checked){
@@ -219,7 +220,7 @@ if(can('results')){
          pick.type='checkbox';pick.disabled=!complete;pick.dataset.album=a.id;pick.dataset.size=a.size
          const choose=()=>{
            if(!chosen.values().next().value?.album)chosen.clear()
-           for(const v of ready)chosen.set(v.id+':0',{id:v.id,index:0,kind:'image',url:v.urls[0],prompt:v.prompt,album:v.album})
+           for(const v of ready)chosen.set(v.id+':0',{id:v.id,index:0,kind:'image',url:v.urls[0],prompt:v.prompt,binding:v.binding,album:v.album})
            selection()
          }
          pick.onchange=()=>{

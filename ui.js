@@ -207,6 +207,33 @@ $('login').onsubmit=async e=>{
 }
 $('reload').onclick=()=>account?phones().catch(e=>msg(e.message)):$('connect').click()
 let albumSchedule=null
+function sharedProduct(items){
+ const p=items[0]?.binding
+ return p&&items.every(item=>item.binding?.id===p.id&&item.binding.sku===p.sku)?p:null
+}
+$('productTitleOptions').onchange=()=>{
+ const picker=$('productTitleOptions')
+ if(picker.value)$('productTitle').value=picker.value
+ picker.selectedIndex=0
+}
+function clearTitleBinding(){
+ $('productTitleOptions').replaceChildren(new Option('切换产品标题',''))
+ $('productTitleOptions').hidden=true
+ $('productTitle').value=''
+ $('titleBindingHint').textContent=''
+ if(albumSchedule)for(const row of albumSchedule.rows)row.productTitle=''
+}
+function bindPublishProduct(p){
+ clearTitleBinding()
+ $('productId').value=p?.sku||''
+ $('publishProductHint').textContent=p?'已选择 '+p.name:''
+ const titles=p?.titles||[]
+ $('productTitleOptions').hidden=titles.length<2
+ for(const title of titles)$('productTitleOptions').append(new Option(title,title))
+ if(albumSchedule)albumSchedule.rows.forEach((row,i)=>row.productTitle=titles.length?titles[i%titles.length]:'')
+ $('productTitle').value=albumSchedule?.rows[albumSchedule.active]?.productTitle??titles[0]??''
+ $('titleBindingHint').textContent=albumSchedule?'当前图集的商品标题，可逐组修改。'+(titles.length>1?'已按 '+titles.length+' 个标题轮换。':''):titles.length>1?'可从 '+titles.length+' 个标题中选择，也可直接修改。':''
+}
 function update(){
  if(albumSchedule){
    $('submitBtn').textContent='确认排期 · '+albumSchedule.rows.length+' 条图集'
@@ -277,6 +304,7 @@ function showPhotos(index=0){
 function resetPicked(){
  if(albumSchedule){
    albumSchedule=null
+  bindPublishProduct(null)
    $('albumSchedule').hidden=true
    $('albumSlots').replaceChildren()
    $('timeRow').hidden=$('timeLabel').hidden=false

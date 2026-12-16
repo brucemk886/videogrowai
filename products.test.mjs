@@ -20,9 +20,12 @@ test('team product library, access, search, image retrieval and stale edits',asy
  db.exec("INSERT INTO products(id,name,benefit,photo,edited) VALUES('old','legacy','demo','',1)")
  await assert.rejects(call('-save',{id:'old',name:'legacy',sku:'1',description:'demo',benefit:'demo',edited:1},reader),/主图/)
  await call('-delete',{id:'old',edited:1},reader)
- const {id}=await call('-save',product,reader)
+ await assert.rejects(call('-save',{...product,titles:['x'.repeat(201)]}),/产品标题/)
+ await assert.rejects(call('-save',{...product,titles:['a\nb']}),/产品标题/)
+ const {id}=await call('-save',{...product,titles:[' First ','Second','','First']},reader)
  const [item]=(await call('s',{search:'清晨'},reader)).items
  await assert.rejects(call('-save',{...item,photo:'',thumb:''},reader),/主图/)
+ assert.deepEqual(item.titles,['First','Second'])
  assert.equal(item.sku,product.sku)
  assert.equal(item.photo,undefined)
  assert.equal((await call('-photo',item,reader)).photo,photo)
@@ -34,8 +37,10 @@ test('team product library, access, search, image retrieval and stale edits',asy
  assert.equal((await call('-photo',latest)).photo,photo)
  const first={photo,thumb:photo},second={photo:photo.replace('AA','BA'),thumb:photo.replace('AA','BA')}
  for(const photos of [[],Array(5).fill(first),[first,{}]])await assert.rejects(call('-save',{...latest,photos},reader))
- await call('-save',{...latest,photos:[second,first,first,first]},reader)
+ assert.deepEqual(latest.titles,['First','Second'])
+ await call('-save',{...latest,titles:[],photos:[second,first,first,first]},reader)
  const [multi]=(await call('s')).items
+ assert.deepEqual(multi.titles,[])
  assert.equal(multi.thumb,second.thumb)
  assert.deepEqual(await call('-photo',{...multi,thumbsOnly:true}),{thumbs:[second.thumb,first.thumb,first.thumb,first.thumb]})
  assert.equal(multi.photoCount,4)

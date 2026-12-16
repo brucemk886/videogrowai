@@ -77,7 +77,7 @@ const productLibrary=(()=>{
      toggle.textContent='选择商品'
    }
    const load=createList(host,null,1,p=>{
-     field.value=p.sku||''
+     bindPublishProduct(p)
      hint.textContent=p.sku?'已选择 '+p.name:p.name+' 未设置商品 ID，已清空原值。请手动填写或在产品库补充。'
      close()
      field.focus()
@@ -97,7 +97,7 @@ const productLibrary=(()=>{
      load(1)
      search.focus()
    }
-   field.addEventListener('input',()=>{hint.textContent='';close()})
+   field.addEventListener('input',()=>{clearTitleBinding();hint.textContent='';close()})
    window.addEventListener('hashchange',close)
  }
  const section=make('section','')
@@ -159,6 +159,9 @@ const productLibrary=(()=>{
            <label>产品名称 <em>*</em><input name="name" maxlength="80" required placeholder="例如，便携榨汁杯"></label>
            <label>商品 ID <em>*</em><input name="sku" required maxlength="64" pattern="[0-9]*" inputmode="numeric" placeholder="输入数字 ID"></label>
          </div>
+         <label>产品标题 <small>选填 · 每行一个，每条最多 200 个字符。批量发布按顺序轮换。</small>
+           <textarea name="titles" rows="3" placeholder="例如，Fresh Nut Milk at Home&#10;One-Touch Nut Milk Maker"></textarea>
+         </label>
          <label>产品详情精简版 <em>*</em><small class="prodCounter"></small>
            <textarea name="benefit" required aria-describedby="briefHint" placeholder="请粘贴精简后的产品详情，包括主要用途、核心卖点、关键规格和使用限制。"></textarea>
          </label>
@@ -176,6 +179,7 @@ const productLibrary=(()=>{
    if(!p.id)cancel.textContent='返回产品库'
    cancel.onclick=()=>{if(p.id)editor.close();else location.replace('#products')}
    for(const k of ['name','sku'])f.elements[k].value=p[k]||''
+   f.elements.titles.value=(p.titles||[]).join('\n')
    f.elements.discount.value=offerExpired(p.offer)?'':p.offer?.discount||''
    const brief=f.elements.benefit
    brief.value=p.profile||[p.benefit,p.description].filter(Boolean).join('。')
@@ -283,6 +287,7 @@ const productLibrary=(()=>{
      try{
        const values=Object.fromEntries(new FormData(f))
        delete values.file
+       values.titles=values.titles.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)
        values.offer={discount:values.discount}
        delete values.discount
        await call('-save',{...values,photos:media,id:p.id,edited:p.edited})

@@ -2,6 +2,10 @@ import {randomUUID} from 'node:crypto'
 import {permit} from './permissions.mjs'
 export const productSchema="CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,sku TEXT,benefit TEXT,audience TEXT,scene TEXT,thumb TEXT,photo TEXT,edited INTEGER NOT NULL,marketing TEXT)"
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
+function productTitles(values){
+ check(Array.isArray(values)&&values.every(v=>typeof v==='string'&&v.trim().length<=200&&!/[\r\n]/.test(v)),'产品标题请每行填写一个，每条最多 200 个字符')
+ return [...new Set(values.map(v=>v.trim()).filter(Boolean))]
+}
 function discountOnly(offer){
  const discount=String(offer?.discount??'').trim()
  if(!discount)return undefined
@@ -16,9 +20,9 @@ export async function products(db,path,d,user){
    check(Number.isSafeInteger(page)&&page>=1&&page<100000,'页码无效')
    const rows=await db.prepare("SELECT id,name,sku,benefit,audience,scene,thumb,edited,marketing,CASE WHEN substr(photo,1,1)='[' THEN json_array_length(photo) WHEN photo IS NOT NULL AND photo<>'' THEN 1 ELSE 0 END AS photoCount FROM products WHERE instr(lower(name||' '||sku||' '||benefit||' '||audience||' '||scene),lower(?))>0 ORDER BY edited DESC,id LIMIT 25 OFFSET ?").all(q,(page-1)*24)
    return {items:rows.slice(0,24).map(({marketing,...row})=>{
-     const {description='',profile,offer}=JSON.parse(marketing||'{}')
+     const {description='',profile,offer,titles=[]}=JSON.parse(marketing||'{}')
      const discount=offer?.discount
-     return {...row,description,profile,offer:discount?{discount,...(offer.until?{until:offer.until}:{})}:undefined}
+     return {...row,titles,description,profile,offer:discount?{discount,...(offer.until?{until:offer.until}:{})}:undefined}
    }),more:rows.length>24}
  }
  if(path==='/studio/product-photo'){
@@ -35,7 +39,7 @@ export async function products(db,path,d,user){
    out=await db.prepare('DELETE FROM products WHERE id=? AND edited=?').run(id,d.edited)
  }else{
    check(path==='/studio/product-save','未知操作')
-   const existing=d.id?await db.prepare('SELECT audience,scene,length(photo) AS size FROM products WHERE id=? AND edited=?').get(id,d.edited):null
+   const existing=d.id?await db.prepare('SELECT marketing,audience,scene,length(photo) AS size FROM products WHERE id=? AND edited=?').get(id,d.edited):null
    check(!d.id||existing,'产品已变更，请刷新后再试')
    const fields=['name','sku','benefit','audience','scene'].map(k=>String(d[k]??existing?.[k]??'').trim())
    check(fields[0]&&fields.every((v,i)=>i===2||v.length<=[80,64,400,160,180][i]),'请填写产品名称，并检查字段长度')
@@ -58,7 +62,8 @@ export async function products(db,path,d,user){
      check(photo.length<=1900000,'图片总大小超限，请压缩后重试')
    }
    const now=Math.max(Date.now(),Number(d.edited||0)+1)
-   const info=JSON.stringify({offer:discountOnly(d.offer)})
+   const titles=productTitles(d.titles??JSON.parse(existing?.marketing||'{}').titles??[])
+   const info=JSON.stringify({offer:discountOnly(d.offer),titles})
    if(!d.id)out=await db.prepare('INSERT INTO products(id,name,sku,benefit,audience,scene,thumb,photo,edited,marketing) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,...fields,thumb,photo,now,info)
    else{
      out=await db.prepare('UPDATE products SET name=?,sku=?,benefit=?,audience=?,scene=?,edited=?,marketing=?'+(keep?'':',thumb=?,photo=?')+' WHERE id=? AND edited=?').run(...fields,now,info,...(keep?[]:[thumb,photo]),id,d.edited)

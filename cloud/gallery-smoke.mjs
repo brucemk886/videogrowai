@@ -136,7 +136,7 @@ try{
      if(path!=='studio/results')throw Error(path)
      const ids=d.page===2?[4,5,6]:[0,1,2,3]
      return {page:d.page,pages:2,channels:[],total:7,jobs:ids.flatMap(i=>[3,1,2,0].map(k=>({
-       id:'job'+i+'-'+k,kind:'image',created:1,status:'completed',prompt:'image',productName:'test',
+       id:'job'+i+'-'+k,kind:'image',created:1,status:'completed',prompt:'image',productName:'test',binding:{id:'p',sku:'123',name:'cup',titles:['First','Second']},
        urls:['data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='],
        album:{id:'album'+i,group:i+1,size:4,index:k,title:'Title '+i,caption:'Text '+i,tags:'#tag',role:'scene'}
      })))}
@@ -162,7 +162,11 @@ try{
    if(day[7]-day[0]!==86400||$('albumSlots').children.length!==7)throw Error('daily slots')
    $('caption').value='edited first'
    $('albumSlots').children[1].click()
-   $('productId').value='123'
+   if($('productTitle').value!=='Second'||$('productId').value!=='123')throw Error('title binding')
+   $('productTitle').value='Manual'
+   $('albumSlots').children[2].click()
+   $('albumSlots').children[1].click()
+   if($('productTitle').value!=='Manual')throw Error('title lost')
    $('submitBtn').click()
    return day[0]
  })
@@ -173,6 +177,7 @@ try{
    assert.equal(task.videoTitle,'Title '+i)
    assert.equal(task.videoDesc,k?'Text '+i+'\n#tag':'edited first')
    assert.equal(task.productId,'123')
+   assert.equal(task.productTitle,k===1?'Manual':k%2?'Second':'First')
    assert.equal(task.scheduleAt,first+1800*k)
    assert.deepEqual(task.sources.map(v=>v.id),[0,1,2,3].map(n=>'job'+i+'-'+n))
  }
