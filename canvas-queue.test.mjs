@@ -175,7 +175,7 @@ function concurrentQueue(t){
  const counts=()=>db.prepare("SELECT r.version,count(*) n FROM creative_queue q JOIN canvas_runs r ON q.id=r.id WHERE q.state='sending' GROUP BY r.version ORDER BY r.version").all().map(r=>r.n)
  return {...f,opts,credits,sent,ready,counts,fill}
 }
-test('20 tasks across 3 accounts reserve 9 in parallel and refill only completed slots',async t=>{
+test('20 tasks across 3 accounts reserve 12 in parallel and refill only completed slots',async t=>{
  const {db,user,opts,ready,counts,fill,sent}=concurrentQueue(t)
  for(let i=0;i<20;i++)await enqueueImage(db,{prompt:'example '+i},user)
  let active=0,peak=0
@@ -187,16 +187,16 @@ test('20 tasks across 3 accounts reserve 9 in parallel and refill only completed
    return prepare(...args)
  }
  await Promise.all([fill(),fill(),fill()])
- assert.equal(peak,9)
- assert.equal(sent.size,9)
- assert.deepEqual(counts(),[3,3,3])
+ assert.equal(peak,12)
+ assert.equal(sent.size,12)
+ assert.deepEqual(counts(),[4,4,4])
  ready.add(db.prepare("SELECT node FROM canvas_runs WHERE version='first' LIMIT 1").get().node)
  await collectImages(db,{},opts)
- assert.deepEqual(counts(),[2,3,3])
+ assert.deepEqual(counts(),[3,4,4])
  await fill()
- assert.equal(sent.size,10)
- assert.deepEqual(counts(),[3,3,3])
- assert.equal(db.prepare("SELECT count(*) n FROM creative_queue WHERE state='queued'").get().n,10)
+ assert.equal(sent.size,13)
+ assert.deepEqual(counts(),[4,4,4])
+ assert.equal(db.prepare("SELECT count(*) n FROM creative_queue WHERE state='queued'").get().n,7)
 })
 test('shared account capacity includes other users and respects remaining balance',async t=>{
  const {db,user,credits,counts,fill,sent}=concurrentQueue(t)
@@ -210,8 +210,8 @@ test('shared account capacity includes other users and respects remaining balanc
  assert.deepEqual(counts(),[2])
  credits.first=5
  await fill()
- assert.deepEqual(counts(),[3])
- assert.equal(db.prepare("SELECT count(*) n FROM creative_queue WHERE state='queued'").get().n,3)
+ assert.deepEqual(counts(),[4])
+ assert.equal(db.prepare("SELECT count(*) n FROM creative_queue WHERE state='queued'").get().n,2)
 })
 
 test('one planning call creates four ordered image jobs only after confirmation, paginated as one album',async t=>{

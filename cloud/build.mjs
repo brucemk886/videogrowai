@@ -1,3 +1,4 @@
+import {PER_ACCOUNT} from './image-capacity.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 const read=p=>readFileSync(p,'utf8')
 const files={}
@@ -18,7 +19,7 @@ for(const file of ['/index.html','/ui.js','/panel.js','/studio.js']){
 // Local server keeps its browser adapter. Deployed Workers handle image jobs directly.
 files['/image.js']=files['/image.js'].replace(/<div class="card" id="canvas-one"[\s\S]*?<div class="card">/,'<div class="card">').replace('本机接单与素材账号','素材库账号（生图自动分配）')
 files['/studio.js']=files['/studio.js'].split('function mountCanvasOne(')[0].replace("if(imageMode&&isAdmin)mountCanvasOne(q('#canvas-one'),q('#image-account'))",'').replace('共享画布','云端单图')
-files['/topics.js']=files['/topics.js'].replace('等待授权画布接单','等待可用账号 · 每个账号最多同时生成 3 张图片')
+files['/topics.js']=files['/topics.js'].replace('等待授权画布接单',`等待可用账号 · 每个账号最多同时生成 ${PER_ACCOUNT} 张图片`)
 writeFileSync('cloud/site.generated.mjs','export default '+JSON.stringify(files))
 const grow=process.argv.includes('--videogrow')
 const domain=grow?'videogrowai.com':'xmyctk.com'

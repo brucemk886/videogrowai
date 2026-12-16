@@ -36,7 +36,8 @@ export async function material(db,job,plan,row,api,vault){
  if(images.length>4||!images.every(trusted))throw Error('参考图不可用')
  return images
 }
-export const PER_ACCOUNT=3
+import {PER_ACCOUNT} from './image-capacity.mjs'
+export {PER_ACCOUNT}
 const pool=accountsFor('?')
 const eligible=accountsFor('q.owner')
 const queued="q.kind='image' AND q.state='queued'"
