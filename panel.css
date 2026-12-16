@@ -698,3 +698,20 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .videoBeat>div+div{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:6px}
 .videoBeat :is(input,textarea,select){min-width:0;padding:7px 9px;font-size:13px}
 .videoBeat textarea{grid-column:1/-1;min-height:52px;resize:vertical}
+
+.variantList{display:grid;gap:8px;margin:12px 0;max-height:445px;overflow:auto}
+.variantList>.row{padding:11px 13px;border:1px solid #e3e7f5;border-radius:11px}
+.variantList>.row:has(:checked){border-color:#a09bfa;background:#f6f6ff}
+.variantList label{display:flex;gap:11px;align-items:flex-start;flex:1;cursor:pointer}
+.variantList input{width:16px;height:16px;flex-shrink:0;margin:2px 0;accent-color:#6155df}
+.variantList label>span{display:grid;gap:4px;line-height:1.5;overflow-wrap:anywhere}
+.variantList label>span>span{color:#4a46af;font-weight:400}
+.variantMenu{margin-top:12px;width:100%}
+.refTranscript{margin:14px 0;color:#4e5b79}
+.refTranscript summary{cursor:pointer;color:#5549cc}
+.refTranscript strong{display:block;margin-top:10px}
+.refTranscript p{white-space:pre-wrap;max-height:180px;overflow:auto}
+
+.ideaPanel select.variantQty{width:auto;max-width:150px;padding:7px 10px;font-size:13px}
+.variantList label strong{color:#26355c}
+.variantList label{margin:0}

@@ -21,7 +21,10 @@ try{
    window.sent=[]
    const bank=[]
    async function api(path,d){
-     const reference={name:'墨西哥米饮',body:'俯拍大米和肉桂\\n00:00-00:04 倒米\\n00:04-00:08 浸泡\\n00:08-00:15 搅打\\n00:15-00:20 试饮'}
+     const reference={voice:'private transcript',captions:'private captions',variants:[
+       {name:'夏日冰饮',hook:'酷暑里来一杯？',angle:'冰块与香料的反差',shots:['冰块落杯','阳光穿过窗户','按下开关','成品与机器同框']},
+       {name:'厨房清洁',hook:'又要洗多少东西？',angle:'从用完后的清理切入',shots:['水槽里的滤网','冲洗工具','展示清洗模式','收拾好的台面']}
+     ],name:'墨西哥米饮',body:'俯拍大米和肉桂\\n00:00-00:04 倒米\\n00:04-00:08 浸泡\\n00:08-00:15 搅打\\n00:15-00:20 试饮'}
      if(path==='studio/reference-library')return {items:[reference]}
      if(path==='studio/reference-video')return {...reference,cached:false}
      if(path==='studio/products')return {items:[{id:'p',name:'豆浆机',benefit:'植物饮品',edited:1}]}
@@ -130,6 +133,26 @@ try{
  assert.ok(!await page.evaluate(()=>sent[4].album.topic.body.includes('00:04')))
  assert.ok(await page.evaluate(()=>sent[4].album.topic.body.includes('俯拍')))
  assert.equal(await page.evaluate(()=>sent[4].album.structure),'遵循原选题')
+ await page.evaluate(()=>document.querySelector('.albumReview').close())
+ await click('.refModes button:last-child')
+ assert.equal(await page.$eval('.planBtn',b=>b.disabled),true)
+ await page.select('.variantQty','1')
+ assert.equal(await page.$$eval('.variantList input:checked',xs=>xs.length),1)
+ await click('.variantList+.row button')
+ assert.equal(await page.$$eval('.variantMenu option',xs=>xs.length),2)
+ await page.$eval('.videoBeat textarea',el=>{el.value='特写冰块落杯';el.dispatchEvent(new Event('input'))})
+ await page.select('.variantMenu','1')
+ assert.equal(await page.$eval('.videoBeat textarea',el=>el.value),'水槽里的滤网')
+ await click('.variantList+.row button:last-of-type')
+ await page.waitForFunction(()=>bank.some(x=>x.body.includes('特写冰块落杯')))
+ if(process.env.VARIANT_PREVIEW)await (await page.$('.ideaPanel')).screenshot({path:process.env.VARIANT_PREVIEW})
+ await click('.planBtn')
+ await page.waitForFunction(()=>sent.length===7)
+ const split=await page.evaluate(()=>sent.slice(5))
+ assert.deepEqual(split.map(d=>d.album.topic.name),['夏日冰饮','厨房清洁'])
+ assert.match(split[0].album.frames[0],/特写冰块落杯/)
+ assert.doesNotMatch(JSON.stringify(split),/private transcript|private captions/)
+ assert.doesNotMatch(JSON.stringify(split[1]),/冰块落杯/)
  await page.evaluate(()=>document.querySelector('.albumReview').close())
  await click('.topicKinds button:last-child')
  await click('.ideaPanel>.row button:nth-child(2)')

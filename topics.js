@@ -424,7 +424,7 @@ if(can('topics'))(function(){
  let customMode=false,ideas=[],ideasProduct
  const sameIdea=(a,b)=>a.name===b.name&&a.body===b.body
  const ideaCount=()=>ideas.reduce((sum,r)=>sum+r.count,0)
- const groupCount=()=>isAlbum()&&customMode?(videoMode?videoRef?.count||0:ideaCount()):Number(field('count').value)
+ const groupCount=()=>isAlbum()&&customMode?(videoMode?(splitting()?selectedVariants().length:videoRef?.count||0):ideaCount()):Number(field('count').value)
  function popup(title){
    const box=node('dialog','','ideaDialog'),head=node('div','','row'),body=node('div'),error=node('p'),bar=node('div','','row ideaBar')
    const back=btn('关闭',()=>box.close())
@@ -525,6 +525,87 @@ if(can('topics'))(function(){
  }
  let videoMode=false,videoRef=null,movieRef=null
  const referenceMovie=()=>kind==='movie'&&!!movieRef
+ const splitting=()=>videoMode&&!!videoRef?.split
+ const selectedVariants=()=>videoRef?.variants?.filter(v=>v.checked)||[]
+ function variantTopic(v,shots=v.shots){
+   return {name:v.name,body:['开头钩子：'+v.hook,'选题角度：'+v.angle,...(shots.length?['画面思路：'+shots.join(' → ')]:[]),'原片主题：'+videoRef.name].join('\n')}
+ }
+ function setupVariants(list){
+   return (list||[]).map(v=>({...v,checked:false,shots:[...v.shots]}))
+ }
+ function editVariant(v){
+   const {box,body,bar,action}=popup('编辑裂变选题')
+   const fields=['选题名','开头钩子','核心角度与购买理由','首图动作','第二图动作','第三图动作','末图动作'].map((label,i)=>{
+     const line=node('label',label),input=node('input')
+     input.maxLength=100;input.value=[v.name,v.hook,v.angle,...v.shots][i]
+     line.append(input);body.append(line);return input
+   })
+   bar.append(action('应用到本次创作',()=>{
+     const values=fields.map(f=>f.value.trim())
+     if(values.some(x=>!x))throw Error('请补全选题、钩子和动作')
+     const [name,hook,angle,...shots]=values
+     if(videoRef.variants.some(x=>x!==v&&(x.name===name||x.hook===hook)))throw Error('选题或开头已重复')
+     Object.assign(v,{name,hook,angle,shots});boardCache.delete(v)
+     box.close();summary()
+   },'primary'))
+ }
+ function variantPanel(panel,item){
+   const modes=node('div','','ideaTabs refModes')
+   for(const [i,label] of ['遵循原视频','选题裂变'].entries()){
+     const b=btn(label,()=>{item.split=!!i;summary()})
+     b.setAttribute('aria-pressed',!!item.split===!!i);modes.append(b)
+   }
+   panel.append(modes)
+   if(!item.split)return
+   if(!item.variants.length){
+     const expand=btn('从已有拆解生成选题',async()=>{
+       if(item.expanding||!confirm('使用素材库中已保存的文字拆解生成最多 8 个选题，按量计费。继续吗？'))return
+       item.expanding=true;item.notice='正在生成选题，请稍候…';summary()
+       try{
+         const out=await api('studio/reference-ideas',{id:item.id})
+         item.variants=setupVariants(out.variants)
+         item.notice=out.cached?'已复用素材库选题':'已保存到对标素材库'+(out.credits!=null?' · '+out.credits+' 积分':'')
+       }catch(e){item.notice=e.message}
+       finally{item.expanding=false;summary()}
+     })
+     expand.disabled=!!item.expanding||!hasAI
+     panel.append(expand,node('small',item.notice||'仅使用已保存的文字，调用一次 AI，不重新解析视频。','ideaNotice'))
+     return
+   }
+   const list=node('div','','variantList'),tools=node('div','','row')
+   for(const v of item.variants){
+     const row=node('div','','row'),label=node('label'),pick=node('input'),text=node('span')
+     pick.type='checkbox';pick.checked=v.checked
+     pick.onchange=()=>{v.checked=pick.checked;item.notice='';const top=list.scrollTop;summary();q('.variantList').scrollTop=top}
+     text.append(node('strong',v.name),node('span',v.hook),node('small',v.angle))
+     label.append(pick,text);row.append(label,btn('编辑',()=>editVariant(v)));list.append(row)
+   }
+   const chosen=selectedVariants(),all=chosen.length===item.variants.length
+   const save=btn('保存至选题库',async()=>{
+     item.saving=true;save.disabled=true
+     try{
+       await call('topics',{action:'save',product:product.id,items:chosen.map((v,i)=>{
+         const templates=activeAlbums(),t=templates[i%templates.length]
+         return variantTopic(v,t?referenceBoard(t,+field('size').value,v).shots.map(s=>s.action):v.shots)
+       })})
+       item.notice='已保存 '+chosen.length+' 条到当前商品的选题库'
+     }catch(e){item.notice=e.message}
+     finally{item.saving=false;summary()}
+   })
+   save.disabled=!chosen.length||!!item.saving
+   const quantity=node('select','','variantQty')
+   quantity.setAttribute('aria-label','快速选择选题数量')
+   quantity.add(new Option('快速选择组数',''))
+   item.variants.forEach((_,i)=>quantity.add(new Option('选前 '+(i+1)+' 组',String(i+1))))
+   quantity.onchange=()=>{
+     if(!quantity.value)return
+     item.variants.forEach((v,i)=>v.checked=i<Number(quantity.value))
+     item.notice='';summary()
+   }
+   tools.append(btn(all?'取消全选':'全选',()=>{item.variants.forEach(v=>v.checked=!all);item.notice='';summary()}),quantity,save,
+     node('small','已选 '+chosen.length+' / '+item.variants.length+' 条 · '+chosen.length*Number(field('size').value)+' 张图片','end'))
+   panel.append(list,tools,node('small',item.notice||'每条选题生成一组，可在下方分别调整分镜。保存选题不调用 AI。','ideaNotice'))
+ }
  function referenceDialog(item){
    const {box,body,bar,action}=popup('查看视频拆解')
    if(item.cached!==undefined)body.append(node('p',item.cached?'已读取历史结果，未重复计费。':'已保存至对标素材库'+(item.credits!=null?' · 本次 '+item.credits+' 积分':'')))
@@ -536,9 +617,16 @@ if(can('topics'))(function(){
    const title=node('label','选题名称'),detail=node('label','原片拆解')
    title.append(name);detail.append(text)
    body.append(title,detail,count)
+   const transcript=node('details','','refTranscript')
+   transcript.append(node('summary','查看原片口播与字幕'))
+   for(const [label,value] of [['原始口播',item.voice],['画面字幕',item.captions]]){
+     transcript.append(node('strong',label),node('p',value||'此素材未保存该项。'))
+   }
+   body.append(transcript)
+   if(item.variants?.length)body.append(node('small','含 '+item.variants.length+' 个裂变选题，用于图集后可勾选。'))
    bar.append(action('用于当前'+(kind==='movie'?'视频':'图集'),()=>{
      if(!name.value.trim()||!text.value.trim()||text.value.length>1500)throw Error('请填写选题并将拆解精简到 1500 字符内')
-     const selected={name:name.value.trim(),body:text.value.trim(),count:item.count||1}
+     const selected={...item,cached:undefined,notice:'',name:name.value.trim(),body:text.value.trim(),count:item.count||1,variants:item.count?item.variants:setupVariants(item.variants)}
      if(kind==='movie')movieRef=selected
      else {videoRef=selected;videoMode=customMode=true}
      box.close();summary()
@@ -662,9 +750,9 @@ if(can('topics'))(function(){
    return (parts.find(p=>focus.test(p))||parts[0]||clip.moment).replace(/^(然后|随后|接着|最后|再)/,'')
  }
  const boardCache=new WeakMap()
- function referenceBoard(t,size){
-   if(!boardCache.has(videoRef))boardCache.set(videoRef,new Map())
-   const cache=boardCache.get(videoRef),key=t.name+size
+ function referenceBoard(t,size,variant){
+   if(!boardCache.has(variant||videoRef))boardCache.set(variant||videoRef,new Map())
+   const cache=boardCache.get(variant||videoRef),key=t.name+size
    if(cache.has(key))return cache.get(key)
    const {clips,context}=splitReference(videoRef.body)
    const roles={2:['开场钩子','成品与购买理由'],3:['开场钩子','关键操作','结果与引导'],4:['开场钩子','需求与痛点','操作与卖点','结果与引导'],5:['开场钩子','需求与痛点','关键操作','使用结果','购买引导']}[size]
@@ -687,22 +775,44 @@ if(can('topics'))(function(){
      return {role:preset?.[j][0]||role,index,shot:preset?.[j][2]||angles[last?4:j],
        action:stillAction(clips[index],j,size),useRef}
    })
+   if(variant){
+     const order={2:[0,3],3:[0,2,3],4:[0,1,2,3],5:[0,1,2,-1,3]}[size]
+     shots.forEach((s,j)=>{
+       s.index=-1
+       s.action=variant.shots[order[j]]||'展示与本组选题有关的使用细节'
+       if(!preset&&j===0)s.shot=['俯拍近景','第一人称视角','生活中景','侧面特写'][videoRef.variants.indexOf(variant)%4]
+     })
+   }
    const board={clips,context,shots}
    cache.set(key,board)
    return board
  }
  function drawReferenceBoard(panel,t){
-   const {clips,shots}=referenceBoard(t,+field('size').value)
+   let variant
+   if(splitting()){
+     const templates=activeAlbums()
+     const candidates=selectedVariants().filter((_,i)=>templates[i%templates.length]===t)
+     if(!candidates.length){panel.append(node('small','请先为此模板勾选裂变选题。'));return}
+     const menu=node('select','','variantMenu')
+     menu.setAttribute('aria-label','切换选题分镜')
+     candidates.forEach((v,i)=>menu.add(new Option('分镜 · '+v.name,i)))
+     variant=candidates.includes(videoRef.current)?videoRef.current:candidates[0]
+     menu.selectedIndex=candidates.indexOf(variant)
+     menu.onchange=()=>{videoRef.current=candidates[menu.selectedIndex];albumPanel()}
+     panel.append(menu,node('small','开头 · '+variant.hook,'ideaNotice'))
+   }
+   const {clips,shots}=referenceBoard(t,+field('size').value,variant)
    const list=node('div','','videoBoard')
    list.append(node('strong','逐图分镜 · '+shots.length+' 张'),node('small',clips.length?'已识别 '+clips.length+' 段原片。选择片段后可修改动作，每张只保留一个瞬间。':'未识别到时间段。可以手填画面，留空由 AI 根据选题补充。'))
    shots.forEach((s,j)=>{
      const row=node('div','','videoBeat'),side=node('div'),detail=node('div')
      const select=node('select'),angle=node('input'),text=node('textarea'),ref=node('input')
      select.setAttribute('aria-label','图 '+(j+1)+' 原片片段')
-     select.add(new Option('补充分镜',-1))
+     select.add(new Option(variant?'裂变原创镜头':'补充分镜',-1))
      clips.forEach((c,k)=>select.add(new Option(c.time+' · '+c.moment.slice(0,32),k)))
      select.value=String(s.index)
-     select.onchange=()=>{s.index=+select.value;text.value=s.action=stillAction(clips[s.index],j,shots.length)}
+     const initial=s.action
+     select.onchange=()=>{s.index=+select.value;text.value=s.action=s.index===-1&&variant?initial:stillAction(clips[s.index],j,shots.length)}
      angle.value=s.shot;angle.maxLength=60;angle.placeholder='镜头角度';angle.oninput=()=>s.shot=angle.value
      text.value=s.action;text.maxLength=200;text.rows=2;text.placeholder='描述这一张要拍的动作，留空让 AI 补充'
      text.oninput=()=>s.action=text.value
@@ -722,14 +832,15 @@ if(can('topics'))(function(){
      info.append(node('strong',item.name),node('p',kind==='movie'?item.body:splitReference(item.body).context))
      panel.append(info)
      tools.append(btn('查看 / 编辑',()=>referenceDialog(item)),btn('移出本次',()=>{if(kind==='movie')movieRef=null;else videoRef=null;summary()}))
-     if(kind!=='movie'){
+     if(kind!=='movie'&&!item.split){
        const step=node('div','','ideaStep end')
        const minus=btn('−',()=>{item.count--;summary()}),plus=btn('＋',()=>{item.count++;summary()})
        minus.disabled=item.count<=1;plus.disabled=item.count>=30
        step.append(minus,node('span',item.count+' 组'),plus);tools.append(step)
      }
    }
-   panel.append(tools,node('small',item?'沿用原片钩子和镜头节奏，依据当前商品资料重新创作。':'自动拆解开头、痛点、分镜和转化方式。解析按量计费，复用免费。','ideaNotice'))
+   panel.append(tools,node('small',item?'创作时以当前商品资料为准。':'一次解析提取分镜、口播、字幕和最多 8 个选题。解析按量计费，复用免费。','ideaNotice'))
+   if(item&&kind!=='movie')variantPanel(panel,item)
  }
  function drawIdeas(){
    const panel=q('.ideaPanel')
@@ -856,7 +967,7 @@ if(can('topics'))(function(){
    free.disabled=main.disabled
    q('.inspectIdeas').hidden=!album||!product
    q('.inspectIdeas').disabled=main.disabled
-   if(album&&customMode&&!n)q('.topicTip').textContent=videoMode?'请解析视频或从对标素材库选择':'请添加选题或从选题库选择'
+   if(album&&customMode&&!n)q('.topicTip').textContent=splitting()?'请至少勾选一条裂变选题':videoMode?'请解析视频或从对标素材库选择':'请添加选题或从选题库选择'
    q('.previewHint').textContent=(hasAI&&valid?'预计调用 AI 服务 '+(album?n:Math.ceil(n/3))+' 次，按量计费。':'')+'确认提交后才生成'+media
 
  }
@@ -1113,7 +1224,8 @@ if(can('topics'))(function(){
      selected:!useAI,ready:false,error:'',theme:topic.name,draft,...draft,visual:'',headlines:roles.map(()=>''),prompts:roles.map(()=>'')}
  }
  function planAlbums(p,n,refs,useAI,inspect){
-   const topics=customMode?(videoMode?[videoRef]:ideas).flatMap(({name,body,count})=>Array.from({length:count},()=>({name,body}))):[]
+   const variations=splitting()?selectedVariants():[]
+   const topics=variations.length?variations.map(v=>variantTopic(v,[])):customMode?(videoMode?[videoRef]:ideas).flatMap(({name,body,count})=>Array.from({length:count},()=>({name,body}))):[]
    const size=+field('size').value,templates=activeAlbums()
    if(!templates.length||n<templates.length)throw Error('请为每个选中模板至少分配一组')
    const groups=Array.from({length:n},(_,i)=>{
@@ -1155,10 +1267,15 @@ if(can('topics'))(function(){
        draft,...draft,visual:'',headlines:roles.map(()=>''),prompts:shots.map(v=>[t.guide,v.subject+'，'+v.shot,
          values[2]==='实拍素材说明'?comparisonNotes.trim():''].filter(Boolean).join('\n'))}
    })
-   if(videoMode)for(const g of groups){
-     const guide='对标视频只参考选题、钩子、构图和关键动作，使用当前商品的真实功能重新创作，不复制原片品牌、人物、水印或证言。'
-     const board=referenceBoard(templates.find(t=>t.name===g.structure),size)
-     g.topic={name:videoRef.name,body:board.context.slice(0,1500)}
+   if(videoMode)for(const [i,g] of groups.entries()){
+     const guide=variations.length?'严格按本次裂变选题的独立钩子、购买理由与分镜创作。只用当前商品资料确认卖点。不要引入其他选题，不复制原片品牌与证言。':'对标视频只参考选题、钩子、构图和关键动作，使用当前商品的真实功能重新创作，不复制原片品牌、人物、水印或证言。'
+     const board=referenceBoard(templates.find(t=>t.name===g.structure),size,variations[i])
+     if(!variations.length)g.topic={name:videoRef.name,body:board.context.slice(0,1500)}
+     else{
+       const background=board.context.split('\n').filter(x=>/视觉风格|事实边界/.test(x)).join('\n')
+       g.topic={...topics[i],body:(topics[i].body+'\n'+background).slice(0,1500)}
+       g.creative={angle:g.topic.name,brief:variations[i].hook}
+     }
      g.dynamic=false;g.storyboard=true
      g.roles=board.shots.map(s=>s.role)
      g.shots=board.shots.map((s,j)=>({
