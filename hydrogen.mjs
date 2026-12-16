@@ -2,7 +2,7 @@ import {cleanTopic,saveTopics} from './album-topics.mjs'
 import {allowed,permit} from './permissions.mjs'
 import {products} from './products.mjs'
 
-const nativeEndpoint='https://api.kie.ai/gemini/v1/models/gemini-4-neon:streamGenerateContent'
+export const nativeEndpoint='https://api.kie.ai/gemini/v1/models/gemini-4-neon:streamGenerateContent'
 const compatibleEndpoint='https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions'
 const fallbackEndpoint='https://api.kie.ai/claude/v1/messages'
 function photoData(photo){
@@ -20,7 +20,7 @@ function nativeBody(photo,system,text,maxOutputTokens){
    contents:[{role:'user',parts}],
    generationConfig:{maxOutputTokens,thinkingConfig:{includeThoughts:false,thinkingLevel:'low'}}})
 }
-async function nativeResult(response){
+export async function nativeResult(response){
  // Kie can send a JSON error even with HTTP 200. A successful stream ends with usage and [DONE].
  const raw=(await response.text()).trim()
  if(!/^data:/m.test(raw))return JSON.parse(raw)

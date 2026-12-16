@@ -664,3 +664,12 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .ideaBody{white-space:pre-wrap;overflow-wrap:anywhere;max-height:165px;overflow:auto;padding:10px 0}
 
 .originalGuide{background:#f5f6fc;color:#505c7a;padding:12px 15px;line-height:1.8;border-radius:10px;margin:12px 0 0}
+
+.referencePlayer{display:block;max-width:100%;height:280px;margin:12px auto;border-radius:10px}
+.referencePlayer[hidden]{display:none}
+.referenceRow{padding:14px 0;border-bottom:1px solid #e6e9f4}
+.referenceRow>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.referenceRow small{display:block;margin-top:5px}
+.referenceSummary{background:#f5f6fc;padding:14px;border-radius:12px;margin-bottom:12px}
+.referenceSummary p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;max-height:195px;overflow:auto;color:#4b5574}
+.ideaPanel>h2{margin-bottom:12px}

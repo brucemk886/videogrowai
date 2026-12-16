@@ -1,3 +1,4 @@
+import {analyzeVideo,videoLibrary} from './reference-video.mjs'
 import {parseCanvas} from './canvas.mjs'
 import {enqueueImage,regenerateImage,station} from './canvas-queue.mjs'
 import {optimize} from './hydrogen.mjs'
@@ -167,6 +168,8 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
  const publicJob=job=>({official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
  const pending=new Set()
  return async function handle(path,d,s,verify,batch){
+   if(path==='/studio/reference-video')return analyzeVideo(db,d.bytes,s,verify,request,kieKey)
+   if(path==='/studio/reference-library')return videoLibrary(db,d,s)
    if(path==='/studio/batch-prompts'||path==='/studio/batch-hydrogen')return optimize(db,d,s,verify,request,kieKey)
    if(path.startsWith('/studio/batch-')&&!(canvasOnly&&path==='/studio/batch-add'&&d.kind==='image'))return batches(db,path,d,s)
    if(path.startsWith('/studio/product'))return products(db,path,d,s)

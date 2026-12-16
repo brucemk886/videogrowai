@@ -13,7 +13,7 @@ try{
  await page.setContent(readFileSync('index.html','utf8').split('<script')[0])
  await page.addStyleTag({path:'panel.css'})
  await page.addScriptTag({content:`
-   const $=id=>document.getElementById(id),can=k=>k==='topics'||k==='image',isAdmin=false
+   const $=id=>document.getElementById(id),can=k=>k==='topics'||k==='image'||k==='movie',isAdmin=false
    $('topics').hidden=false;$('home').hidden=true
    document.documentElement.dataset.scriptAi='1'
    location.hash='topics'
@@ -21,6 +21,9 @@ try{
    window.sent=[]
    const bank=[]
    async function api(path,d){
+     const reference={name:'墨西哥米饮',body:'俯拍大米和肉桂'}
+     if(path==='studio/reference-library')return {items:[reference]}
+     if(path==='studio/reference-video')return {...reference,cached:false}
      if(path==='studio/products')return {items:[{id:'p',name:'豆浆机',benefit:'植物饮品',edited:1}]}
      if(path==='studio/product-photo')return {photo:'',count:4}
      if(path==='studio/batch-topics'){
@@ -40,7 +43,7 @@ try{
  const click=selector=>page.click(selector)
  await page.waitForSelector('.ideaTabs button',{visible:true})
  assert.equal(await page.$eval('.ideaTabs button',b=>b.ariaPressed),'true')
- await click('.ideaTabs button:last-child')
+ await click('.ideaTabs button:nth-child(2)')
  await click('.ideaPanel>.row:last-of-type button:nth-child(2)')
  await page.type('.ideaDialog textarea','Horchata\nCinnamon drink\n\nAtole\nCookie drink')
  await click('.ideaBar .primary')
@@ -74,7 +77,7 @@ try{
  await page.waitForFunction(()=>sent.length===4)
  assert.equal(await page.evaluate(()=>sent[3].album.topic),undefined)
  await page.evaluate(()=>document.querySelector('.albumReview').close())
- await click('.ideaTabs button:last-child')
+ await click('.ideaTabs button:nth-child(2)')
  await click('.ideaPanel>.row:last-of-type button:first-child')
  await page.type('.ideaDialog input','Saved')
  await page.type('.ideaDialog textarea','Saved body')
@@ -84,6 +87,38 @@ try{
  await click('.ideaBar .primary')
  assert.equal(await page.$$eval('.ideaPanel .ideaStep',e=>e.length),3)
  assert.equal(await page.evaluate(()=>sent.length),4)
+ await click('.ideaTabs button:last-child')
+ assert.equal(await page.$eval('.planBtn',b=>b.disabled),true)
+ await click('.ideaPanel>.row:last-of-type button:first-child')
+ await page.$eval('.ideaDialog input[type=file]',el=>{
+   const dt=new DataTransfer()
+   dt.items.add(new File(['test'],'test.mp4',{type:'video/mp4'}))
+   el.files=dt.files;el.dispatchEvent(new Event('change'))
+ })
+ await click('.ideaDialog .primary')
+ await page.waitForSelector('.ideaDialog textarea')
+ if(process.env.REFERENCE_PREVIEW){
+   await page.$eval('.ideaDialog input',el=>el.value='Horchata · 热浪天的墨西哥大米肉桂冰饮')
+   await page.$eval('.ideaDialog textarea',el=>el.value=['开头钩子 · 热浪天想喝点清凉的，镜头里却出现一把生米。','视觉风格 · 棋盘格砧板，俯拍手部动作，转入杯口特写。','00–07 秒　倒入大米，加入肉桂和八角。','07–18 秒　加水、搅拌、盖好后放入冰箱。','18–29 秒　取出浸泡后的原料，加奶和香草精，搅打。','29–41 秒　过滤、加水，倒入冰杯后试喝。','注意 · 原片使用滤网，免浸泡只是一种猜测。'].join('\n'))
+ }
+ await click('.ideaDialog .primary')
+ if(process.env.REFERENCE_PREVIEW){
+   await page.$eval('.ideaPanel',el=>el.scrollIntoView({block:'start'}))
+   await page.screenshot({path:process.env.REFERENCE_PREVIEW})
+ }
+ await click('.planBtn')
+ await page.waitForFunction(()=>sent.length===5)
+ assert.ok(await page.evaluate(()=>sent[4].album.topic.body.includes('俯拍')))
+ assert.equal(await page.evaluate(()=>sent[4].album.structure),'遵循原选题')
+ await page.evaluate(()=>document.querySelector('.albumReview').close())
+ await click('.topicKinds button:last-child')
+ await click('.ideaPanel>.row button:nth-child(2)')
+ await page.waitForSelector('.referenceRow button')
+ await click('.referenceRow button')
+ await click('.ideaDialog .primary')
+ await click('.templateBtn')
+ await page.waitForSelector('.topicReview textarea')
+ assert.ok(await page.$eval('.topicReview textarea',el=>el.value.includes('俯拍大米和肉桂')))
  assert.deepEqual(errors,[])
  console.log('Album direction preview, multi-topic planning, isolation and smart mode passed')
 }finally{await browser.close()}

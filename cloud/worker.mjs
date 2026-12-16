@@ -56,9 +56,12 @@ export default {
    }
    check(req.headers.get('origin')===url.origin&&req.headers.get('x-studio')==='1','来源无效',403)
    const size=Number(req.headers.get('content-length'))
-   check(size>0&&size<=(path==='/upload'?100000000:path==='/studio/upload'?14500000:path.startsWith('/studio/batch-')?480000:path==='/studio/product-save'?1950000:path==='/admin/groups'?120000:path==='/works'?1950000:32000),'请求大小无效',413)
+   check(size>0&&size<=(path==='/studio/reference-video'?12582912:path==='/upload'?100000000:path==='/studio/upload'?14500000:path.startsWith('/studio/batch-')?480000:path==='/studio/product-save'?1950000:path==='/admin/groups'?120000:path==='/works'?1950000:32000),'请求大小无效',413)
    let d
-   if(path==='/studio/upload'&&req.headers.has('x-image-kind')){
+   if(path==='/studio/reference-video'){
+     check(s&&!s.reset&&s.nonce===req.headers.get('x-session')&&(allowed(s,'movie')||allowed(s,'image')),'请检查登录和权限',403)
+     d={bytes:new Uint8Array(await req.arrayBuffer())}
+   }else if(path==='/studio/upload'&&req.headers.has('x-image-kind')){
      check(size<=10485760,'每张图片最多 10 MB',413)
      d={kind:req.headers.get('x-image-kind'),accountId:decodeURIComponent(req.headers.get('x-image-account')||''),mime:req.headers.get('content-type'),bytes:new Uint8Array(await req.arrayBuffer())}
    }else d=path==='/upload'?{}:await req.json()

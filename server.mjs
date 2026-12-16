@@ -107,12 +107,13 @@ export function app(request=fetch,initial=process.env.GEELARK_TOKEN?.trim(),conf
        return send({video:resourceUrl})
      }
      let d
-     if(path==='/studio/upload'&&req.headers['x-image-kind']){
+     if(path==='/studio/reference-video'||path==='/studio/upload'&&req.headers['x-image-kind']){
        const chunks=[]
        let size=0
        for await(const chunk of req){
          size+=chunk.length
-         check(size<=10485760,'每张图片最多 10 MB')
+         if(path==='/studio/reference-video')check(size<=12582912,'视频最多 12 MB')
+         else check(size<=10485760,'每张图片最多 10 MB')
          chunks.push(chunk)
        }
        d={kind:req.headers['x-image-kind'],accountId:decodeURIComponent(req.headers['x-image-account']||''),mime:req.headers['content-type'],bytes:Buffer.concat(chunks)}
