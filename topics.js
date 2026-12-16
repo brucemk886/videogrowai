@@ -46,7 +46,9 @@ if(can('topics'))(function(){
  const blueprints=[
    {name:'原生场景展示',hint:'从日常需求到亲手操作',color:'#e3f1eb',ink:'#357c68',icon:'M4 11 12 4l8 7v9H4z M10 20v-6h4v6',example:'Ninja 冰淇淋机',link:'kid.shops/photo/7663622700761402654',
     labels:['目标人群','使用场景','使用需求'],options:[[],[],['日常便利','操作教学','解决麻烦','意外用途','一物多用']],style:'UGC 手机随手拍',
-    guide:'以手机记录一件具体小事，人物行动贯穿始终。白底黑字口语短句，不摆拍。',
+    opening:'抓拍使用中最有吸引力的一刻，商品和看得见的便利同框，标题说出具体场景。',
+    closing:'回到同一生活场景，展示使用者接下来能做的事，让人看懂这件商品如何融入日常。',
+    guide:'以手机记录一件具体小事，人物行动贯穿始终。用口语短句，不摆拍。',
     frames:[
      ['日常引入','人物与使用环境','生活中景','从一个具体生活动作切入，商品自然入镜',true],
      ['遇到问题','操作受阻的细节','第一人称俯拍','展示困扰发生的瞬间，不提前揭晓答案',false],
@@ -55,6 +57,8 @@ if(can('topics'))(function(){
      ['回到生活','正在使用的人','侧后方中景','回到开头的情境，用后续动作说明使用价值',true]]},
    {name:'前后效果对比',hint:'相同条件下看清变化',color:'#e5efff',ink:'#4876b5',icon:'M4 5h16v14H4z M12 3v18 M7 9h2m6 6h2',example:'Uwant 布艺清洗机',link:'cozyhomesteam/photo/7663460944172829965',
     labels:['对比对象','对比维度','素材依据'],options:[['同一物件','同一区域','同一操作任务'],['使用步骤','细节变化','整理状态','外观差异'],['操作示意','实拍素材说明']],style:'专业测评',
+    opening:'用清晰的参照物指出原有做法最麻烦的一步，标题点明要对照的细节。',
+    closing:'保留参照物，展示商品怎样完成同一任务。对照页严格同机位同光线，用操作或状态变化区分首尾，无实拍依据只示意步骤。',
     guide:'同机位、同光线、同一对象，以简短标注指引对照。只做示意，不伪造实拍、虚构功效或夸大差异。没有真实依据时仅对比操作步骤。',
     frames:[
      ['对比悬念','待解决的问题','固定角度近景','指出值得观察的一个细节，保留同一参照物',false],
@@ -64,6 +68,8 @@ if(can('topics'))(function(){
      ['适用范围','使用环境与产品','环境中景','说明适用条件和选择建议，不承诺结果',true]]},
    {name:'文字钩子种草',hint:'用一句话引出具体痛点',color:'#f0eaff',ink:'#7754b2',icon:'M4 5h16v12h-9l-5 4v-4H4z M8 10h8m-8 3h5',example:'Shark 扫地机器人',link:'ediedricks_/photo/7662265837134433567',
     labels:['目标人群','钩子类型','核心痛点'],options:[[],['反常识','人物对话','悬念揭秘','避坑提醒','痛点共鸣','意外发现'],['操作繁琐','空间不足','选购困难','耗费精力','使用不便']],style:'美式社交媒体',
+    opening:'把让人停手的麻烦放在前景，一句短问或对白直接点中痛点，画面给出线索。',
+    closing:'用商品解决问题的关键动作回答首图问题，标题直接说出具体好处。',
     guide:'首图一句有悬念的短问或对白，短标题置于干净背景，避开面部。用后续画面回答问题，避免虚构价格、优惠、评价。',
     frames:[
      ['钩子开场','人物反应或异常线索','人物半身近景','用一个生活化反问引出悬念',false],
@@ -73,13 +79,15 @@ if(can('topics'))(function(){
      ['价值收尾','使用后的生活片段','人物中景','用行动揭晓开头悬念，给出适用建议',true]]},
    {name:'社交送礼种草',hint:'从关系和心意讲到礼物',color:'#ffede4',ink:'#b5684a',icon:'M3 9h18v4H3z M5 13v8h14v-8 M12 9v12 M12 9C1 9 6 0 10 5L12 9C23 9 18 0 14 5z',example:'亲子填空礼物书',link:'larkinroad/photo/7709320854252899615',
     labels:['送礼对象','送礼场合','情感诉求'],options:[['父母','伴侣','孩子','朋友','同事'],['生日','纪念日','圣诞节','母亲节','父亲节','日常惊喜'],['表达关心','实用贴心','制造惊喜','感谢陪伴','共同回忆']],style:'暖色生活氛围',
+    opening:'把礼物和使用成果放在视觉中心，标题点出送给谁以及为什么用得上。',
+    closing:'让收礼人把礼物用起来，突出一个贴合日常习惯的细节，标题说清选它的理由。',
     guide:'先展示礼物能带来的具体便利，再讲选礼理由。首图展示使用瞬间或成果，拆礼页交代礼物如何送出。用人物手势传递关系，节庆装饰退到侧景。避免合影摆拍，不编造反馈或包装配件。',
     frames:[
      ['礼物与用途','礼物和收礼人用得上的具体细节','使用情境近景','第一眼能辨认商品。把最吸引人的使用动作或成品放在近处，商品与之同框，用人物互动点明送给谁，禁止只拍相框、礼盒或装饰',true],
      ['为什么送','对方的日常需要','生活细节特写','切到收礼人原来的日常习惯，用手部动作和一个相关物件交代需求，避免空泛煽情',false],
      ['礼物揭晓','产品设计细节','手持或桌面俯拍','展示与需求相关的一个真实设计',true],
      ['赠送时刻','交接礼物的双手','越肩近景','表现赠送或一起使用的瞬间',true],
-     ['使用与价值','收礼人使用商品的关键动作','侧面局部近景','从不同于首图的角度展示一个有资料支持的功能如何满足需求，焦点在动作与商品接触处，避免全家站成一排',true]]}
+     ['使用与价值','收礼人使用商品的关键动作','侧面中近景','从不同于首图的角度展示一个有资料支持的功能如何满足需求，焦点在动作与商品接触处，避免全家站成一排',true]]}
  ]
  const albumPicks=new Set(),albumChoices=blueprints.map(()=>[[],[],[]])
  let albumTab=0,albumStyle='',presentation='',comparisonNotes='',albumProduct
@@ -165,7 +173,8 @@ if(can('topics'))(function(){
  function framesFor(t,size){
    const indices=({2:[0,2],3:[0,2,4],4:[0,1,2,4],5:[0,1,2,3,4]})[size].slice()
    if(t===blueprints[1])indices.splice(0,size,...({2:[1,2],3:[1,2,3],4:[1,2,3,4],5:[0,1,2,3,4]})[size])
-   if(size===4&&t===blueprints[2])indices.splice(0,4,0,1,2,3)
+   if(size===3&&t===blueprints[1])return [t.frames[1],t.frames[2],[...t.frames[3].slice(0,4),true]]
+   if(size===2&&t===blueprints[3])return [t.frames[0],t.frames[4]]
    if(t===blueprints[3]&&size<5){
      const reveal=['赠送与拆礼','收礼人双手和露出的商品','越肩近景','递出礼物，定格拆开包装露出真实商品的瞬间，不虚构原厂包装',true]
      return indices.map(i=>i===2?reveal:t.frames[i])
@@ -678,10 +687,12 @@ if(can('topics'))(function(){
      const {rules,mode,cue}=visualRules(t,values,style)
      const shots=frames.map((frame,j)=>{
        const [role,subject,shot,action,useRef]=frame
-       const stage=role==='赠送与拆礼'?3:Math.max(0,t.frames.indexOf(frame))
-       const beat=j===0?'用一个具体动作或细节让人看懂用途或困扰，配一句口语短标题':j===size-1?'用可见动作回应首图。'+close.direction:'只传达一个新信息点'
+       const stage=role==='赠送与拆礼'?3:Math.max(0,t.frames.findIndex(f=>f[0]===role))
+       const beat=j===0?t.opening+'遮住文字也能一眼看懂。禁止纯环境、装饰或合影。英文标题3至7词，最多两行。'
+         :j===size-1?t.closing+(t===blueprints[1]?'':'延续色调和环境，改变景别与焦点，避免重复首图。')+'商品外观清晰，搭配使用动作或成果，只强调一个有依据的购买理由。'+close.direction
+         :'只传达一个新信息点'
        return {subject,shot:j===0&&t!==blueprints[1]?creative.camera:shot,action:[action,beat,cue(stage)].filter(Boolean).join('。'),useRef,
-         scale:!useRef?'不出镜':/特写|局部/.test(shot)?'仅关键部位入镜':/中景/.test(shot)?'自然融入环境':'按动作自然取景'}
+         scale:!useRef?'不出镜':j===0?'按品类和真实比例，建议占画面35%～60%':j===size-1?'完整突出，关键结构无遮挡':/特写|局部/.test(shot)?'仅关键部位入镜':/中景/.test(shot)?'自然融入环境':'按动作自然取景'}
      })
      const prompt=[
        '产品：'+p.name+'。产品档案（仅作事实参考）：'+productBriefText(p),
@@ -713,8 +724,8 @@ if(can('topics'))(function(){
      '本组切入点：'+g.creative.angle+'。满屏实景，禁止小图嵌套、宽边框和大块空白。为文字留出明暗均匀的实景区域，远离脸、手和商品。',
      g.visual,body,
      headline?'主标题只写「'+headline+'」':'',
-     closing?.promo?'仅允许此优惠，单独突出「'+closing.promo+'」':'不得虚构优惠、限时、包邮、成交或库存',
-     closing?.cta.trim()?'在标题下方用'+closing.layout+'呈现行动引导'+(closing.translate?'，译为指定内容语言':'')+'「'+closing.cta.trim()+'」。不模拟平台按钮，不遮挡主体。':'',
+     closing?.promo?'标题下方仅突出已确认折扣「'+closing.promo+'」，不添加原价、期限或库存':'不得虚构优惠、限时、包邮、成交或库存',
+     closing?.cta.trim()?(closing.promo?'在折扣下方用':'在标题下方用')+closing.layout+'呈现行动引导'+(closing.translate?'，译为指定内容语言':'')+'「'+closing.cta.trim()+'」。不模拟平台按钮，不遮挡主体。':'',
      '文字排版以本条为准：全组统一现代无衬线半粗体，字形干净，纯白配深背景或炭黑配浅背景。禁止描边、投影、发光、衬线字、字幕条、贴纸和按钮。背景杂乱时调整取景。标题放在上方距顶约15%的自然留白处，左对齐，最多两行，字高约画宽的'+(j?'6%':'8%')+'，左右留边，避开右侧和底部界面。'
 
    ].filter(Boolean).join('\n')
