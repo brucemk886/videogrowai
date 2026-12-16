@@ -25,11 +25,29 @@ try{
    api=async(path,d)=>{
      if(path==='publish'){sent.push(d);if(sent.length===2)throw Error('mock fail');return {id:String(sent.length)}}
      if(path!=='studio/results')throw Error(path)
-     return {page:1,pages:1,channels:[],total:5,jobs:Array.from({length:5},(_,i)=>({id:'p'+i,kind:'image',created:1,status:'completed',prompt:'Group '+i,urls:Array(4).fill('data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')}))}
+     return {page:1,pages:1,channels:[],total:5,jobs:Array.from({length:5},(_,i)=>({id:'p'+i,kind:'image',canRegenerate:true,created:1,status:'completed',prompt:'Group '+i,urls:Array(4).fill('data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=')}))}
    }
  `})
  await page.addScriptTag({path:'gallery.js'})
  await page.addScriptTag({path:'results.js'})
+ const testEditor=async (selector,change)=>page.evaluate(async(selector,change)=>{
+   const original=api
+   let request
+   api=async(path,d)=>{if(path==='studio/regenerate'){request=d;return {queued:true}}return original(path,d)}
+   const open=()=>document.querySelector(selector).click()
+   open()
+   const dialog=document.querySelector('.regenEditor')
+   const field=dialog.querySelector('textarea')
+   if(!field.value||!dialog.open)throw Error('empty editor')
+   dialog.querySelector('button').click()
+   if(request||dialog.open)throw Error('cancel failed')
+   open()
+   if(change)dialog.querySelector('textarea').value='edited'
+   await dialog.querySelector('.primary').onclick()
+   api=original
+   if(!request||request.prompt!==(change?'edited':undefined)||!!request.albumId!==change)throw Error('wrong image request')
+ },selector,change)
+ await testEditor('.regenImage',false)
  await page.evaluate(()=>document.querySelectorAll('.pickGroup button').forEach(b=>b.click()))
  await page.click('#batchGallery')
  assert.equal(await page.$$eval('.gTable img',nodes=>nodes.length),20)
@@ -136,7 +154,7 @@ try{
      if(path!=='studio/results')throw Error(path)
      const ids=d.page===2?[4,5,6]:[0,1,2,3]
      return {page:d.page,pages:2,channels:[],total:7,jobs:ids.flatMap(i=>[3,1,2,0].map(k=>({
-       id:'job'+i+'-'+k,kind:'image',created:1,status:'completed',prompt:'image',productName:'test',binding:{id:'p',sku:'123',name:'cup',titles:['First','Second']},
+       id:'job'+i+'-'+k,kind:'image',canRegenerate:true,created:1,status:'completed',prompt:'image',productName:'test',binding:{id:'p',sku:'123',name:'cup',titles:['First','Second']},
        urls:['data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='],
        album:{id:'album'+i,group:i+1,size:4,index:k,title:'Title '+i,caption:'Text '+i,tags:'#tag',role:'scene'}
      })))}
@@ -144,6 +162,7 @@ try{
    location.hash='results'
  })
  await page.waitForSelector('.albumPick',{timeout:3000})
+ await testEditor('.resultAlbum .regenImage',true)
  await page.evaluate(()=>{
    const picks=document.querySelectorAll('.albumPick')
    for(const i of [2,0,1,3,1,1])picks[i].click()

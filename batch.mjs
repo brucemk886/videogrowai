@@ -61,7 +61,13 @@ export async function batches(db,path,d,s){
    check(Object.hasOwn(options,d.action),'操作无效')
    const [from,to]=options[d.action]
    if(d.action==='retry'){
-     const updated=await stmt("UPDATE creative_queue SET id=?,state='queued',error='',touched=? WHERE "+scope+" AND id=? AND state='failed'").run(randomUUID(),Date.now(),...params,d.id)
+     const updated=await stmt("UPDATE creative_queue SET id=?,state='queued',error='',touched=? WHERE "+scope+" AND id=? AND state='failed' AND "+`(
+       json_extract(plan,'$.origin') IS NULL OR NOT EXISTS(
+         SELECT 1 FROM creative_queue newer WHERE newer.owner=creative_queue.owner
+         AND json_extract(newer.plan,'$.origin')=json_extract(creative_queue.plan,'$.origin')
+         AND json_extract(newer.plan,'$.originIndex')=json_extract(creative_queue.plan,'$.originIndex')
+         AND newer.rowid>creative_queue.rowid
+       ))`).run(randomUUID(),Date.now(),...params,d.id)
      check(changes(updated),'任务已变化')
      return {ok:true}
    }

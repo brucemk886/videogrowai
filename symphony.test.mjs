@@ -478,3 +478,54 @@ test('image count defaults to one and sends one request per selection',async()=>
  for(const imageCount of [0,5,1.5,'2'])await assert.rejects(generateI2IImage(api,{imageCount}))
  assert.equal(bodies.length,5)
 })
+
+test('regeneration only accepts finished owned images, replacing one slot after success',async t=>{
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ const run=service(db,()=>{throw Error('unexpected network')})
+ db.exec(`CREATE TABLE users(id TEXT,name TEXT,role TEXT,enabled INT);
+ INSERT INTO studio_profiles(owner,accountId,version,web) VALUES('a','canvas','v',1)`)
+ const admin={id:'a',role:'admin'}
+ const call=(path,d)=>run('/studio/'+path,d,admin,async()=>{})
+ const load=()=>call('results',{publication:'all'})
+ const redo=(id,extra={})=>call('regenerate',{kind:'image',id,index:0,...extra})
+ const finish=id=>db.prepare(`INSERT INTO studio_jobs SELECT id,owner,kind,'v','',json_extract(plan,'$.prompt'),created,'completed','["https://cdn/new"]','[]' FROM creative_queue WHERE id=?`).run(id)
+ const plan=id=>JSON.parse(db.prepare('SELECT plan FROM creative_queue WHERE id=?').get(id).plan)
+ for(let index=0;index<4;index++){
+   const p={name:'cup',refs:[1],edited:3,prompt:'photo '+index,album:{id:'set',index,size:4,title:'Title'},claim:'old',station:'v'}
+   db.prepare("INSERT INTO creative_queue VALUES(?,'a','batch','image','p',?,'completed',10,10,'')").run('i'+index,JSON.stringify(p))
+   finish('i'+index)
+ }
+ const edit={albumId:'set',prompt:'new prompt'}
+ const first=await redo('i1',edit)
+ await assert.rejects(redo('i1',edit))
+ await assert.rejects(redo(first.id))
+ assert.equal((await load()).canvasPending,true)
+ db.prepare("UPDATE creative_queue SET state='failed' WHERE id=?").run(first.id)
+ assert.equal((await load()).jobs[1].id,'i1')
+ const next=await redo('i1',edit)
+ await assert.rejects(call('batch-action',{action:'retry',id:first.id}))
+ assert.deepEqual(plan(next.id),{name:'cup',refs:[1],edited:3,prompt:'new prompt',album:plan('i1').album,origin:'i1',originIndex:0,resultRoot:'i1',resultCreated:10})
+ finish(next.id)
+ const result=await load()
+ assert.deepEqual(result.jobs.map(j=>j.id),['i0',next.id,'i2','i3'])
+ assert.equal(result.total,1)
+ assert.equal(plan('i1').prompt,'photo 1')
+ db.exec(`INSERT INTO studio_jobs VALUES('old','a','image','v','','unchanged',20,'completed','["a","b"]','[]');
+ INSERT INTO studio_jobs VALUES('busy','a','image','v','','busy',21,'processing','["x"]','[]');
+ INSERT INTO studio_jobs VALUES('other','b','image','v','','other',22,'completed','["x"]','[]')`)
+ await assert.rejects(redo('busy'))
+ await assert.rejects(redo('other'))
+ await assert.rejects(redo('old',{prompt:'  '}))
+ const single=await redo('old',{index:1})
+ assert.equal(plan(single.id).prompt,'unchanged')
+ finish(single.id)
+ const jobs=(await load()).jobs
+ assert.deepEqual(jobs.find(j=>j.id==='old').replaced,[1])
+ assert.ok(jobs.find(j=>j.id===single.id))
+ const newer=await redo(single.id,{prompt:'revision'})
+ finish(newer.id)
+ const last=(await load()).jobs
+ assert.ok(!last.some(j=>j.id===single.id))
+ assert.equal(last.find(j=>j.id===newer.id).prompt,'revision')
+})

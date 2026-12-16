@@ -1,5 +1,5 @@
 import {parseCanvas} from './canvas.mjs'
-import {enqueueImage,station} from './canvas-queue.mjs'
+import {enqueueImage,regenerateImage,station} from './canvas-queue.mjs'
 import {optimize} from './hydrogen.mjs'
 import {batches} from './batch.mjs'
 import {products,productFiles} from './products.mjs'
@@ -143,7 +143,11 @@ export async function publicationSources(db,s,d){
  return refs.map(({id,index})=>({id,index}))
 }
 
-const publishedOutputs=`WITH published AS (
+const publishedOutputs=`WITH replaced AS (
+ SELECT json_extract(q.plan,'$.origin') AS id,json_group_array(json_extract(q.plan,'$.originIndex')) AS slots FROM creative_queue q
+ JOIN studio_jobs j ON j.id=q.id AND j.status='completed' AND json_array_length(j.urls)>0
+ WHERE json_extract(q.plan,'$.origin') IS NOT NULL GROUP BY json_extract(q.plan,'$.origin')
+), published AS (
  SELECT json_extract(r.value,'$.id') AS jobId,
         json_group_array(DISTINCT json_extract(r.value,'$.index')) AS indices
  FROM jobs t, json_each(t.entry,'$.sources') r
@@ -218,7 +222,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
               q.created,'canvas:'||q.state,'[]','[]'
        FROM creative_queue q
        WHERE q.kind='image' AND q.state IN ('queued','preparing','sending','uncertain','failed','paused')
-         AND NOT EXISTS(SELECT 1 FROM studio_jobs done WHERE done.id=q.id)
+         AND json_extract(q.plan,'$.origin') IS NULL AND NOT EXISTS(SELECT 1 FROM studio_jobs done WHERE done.id=q.id)
      )`:'studio_jobs'
      const params=admin?[]:[s.id]
      const scope=(admin?'':'j.owner=? AND ')+'j.kind IN ('+kinds.map(()=>'?').join(',')+')'
@@ -228,7 +232,8 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      const channels=admin?await db.prepare('SELECT DISTINCT '+fields+from+'WHERE '+scope+' ORDER BY submitter,p.name').all(...params):[]
      const publication=d.publication??'unpublished'
      check(['unpublished','published','all'].includes(publication),'发布状态无效')
-     let filter=from+'LEFT JOIN creative_queue cq ON cq.id=j.id AND cq.owner=j.owner LEFT JOIN products pr ON pr.id=cq.product LEFT JOIN published pub ON pub.jobId=j.id WHERE '+scope
+     let filter=from+'LEFT JOIN creative_queue cq ON cq.id=j.id AND cq.owner=j.owner LEFT JOIN products pr ON pr.id=cq.product LEFT JOIN published pub ON pub.jobId=j.id LEFT JOIN replaced old ON old.id=j.id WHERE '+scope
+     filter+=" AND (old.id IS NULL OR EXISTS(SELECT 1 FROM json_each(j.urls) img WHERE img.key NOT IN (SELECT value FROM json_each(old.slots))"+(publication==='all'?'':" AND img.key "+(publication==='published'?'IN':'NOT IN')+" (SELECT value FROM json_each(pub.indices))")+"))"
      if(d.batch){filter+=' AND cq.batch=?';params.push(String(d.batch))}
      if(d.source==='queue')filter+=" AND cq.id IS NOT NULL AND coalesce(json_extract(cq.plan,'$.single'),0)=0"
      if(d.source==='single')filter+=" AND (cq.id IS NULL OR json_extract(cq.plan,'$.single')=1)"
@@ -240,30 +245,38 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      if(d.layout==='album')filter+=' AND '+album+' IS NOT NULL'
      if(d.layout==='single')filter+=' AND '+album+' IS NULL'
      // Page by publication unit so a carousel never straddles two pages.
-     const unit="coalesce(json_extract(cq.plan,'$.album.id'),j.id)"
+     const unit="coalesce(json_extract(cq.plan,'$.album.id'),json_extract(cq.plan,'$.resultRoot'),j.id)"
      const total=(await db.prepare(publishedOutputs+'SELECT count(DISTINCT '+unit+') AS n'+filter).get(...params)).n
      const pages=Math.max(1,Math.ceil(total/12)),page=Math.min(pages,Math.max(1,parseInt(d.page)||1))
      const rows=await db.prepare(publishedOutputs+`
        SELECT * FROM (
-         SELECT j.*,pub.indices,${album} AS album,
+         SELECT j.*,pub.indices,old.slots,${album} AS album,
            CASE WHEN json_extract(cq.plan,'$.single')=1 THEN NULL ELSE cq.batch END AS batch,
            json_extract(cq.plan,'$.name') AS productName,pr.id AS boundProduct,pr.sku AS boundSku,json_extract(pr.marketing,'$.titles') AS boundTitles,${fields},
-           dense_rank() OVER (ORDER BY j.created DESC,${unit}) AS position
+           dense_rank() OVER (ORDER BY coalesce(json_extract(cq.plan,'$.resultCreated'),j.created) DESC,${unit}) AS position
          ${filter}
        ) WHERE position BETWEEN ? AND ? ORDER BY position,json_extract(album,'$.index')`).all(...params,(page-1)*12+1,page*12)
      for(const row of rows){
        if(row.album)row.album=JSON.parse(row.album)
        if(row.boundProduct&&row.boundSku)row.binding={id:row.boundProduct,sku:row.boundSku,name:row.productName,titles:JSON.parse(row.boundTitles||'[]')}
      }
-     const canvasPending=rows.some(row=>['canvas:queued','canvas:preparing','canvas:sending','canvas:uncertain'].includes(row.status))
-     if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
+     const reruns=rows.length?await db.prepare(`SELECT id,state,error,json_extract(plan,'$.origin') AS sourceId,json_extract(plan,'$.originIndex') AS idx
+       FROM creative_queue WHERE json_extract(plan,'$.origin') IN (SELECT value FROM json_each(?))
+       ORDER BY created DESC,rowid DESC`).all(JSON.stringify(rows.map(r=>r.id))):[]
+     for(const row of rows){
+       row.canRegenerate=canvasOnly&&row.kind==='image'&&row.owner===s.id
+       row.reruns={}
+       for(const r of reruns)if(r.sourceId===row.id)row.reruns[r.idx]??=r
+     }
+     const canvasPending=rows.some(row=>Object.values(row.reruns).some(r=>['queued','preparing','sending','uncertain'].includes(r.state)))||rows.some(row=>['canvas:queued','canvas:preparing','canvas:sending','canvas:uncertain'].includes(row.status))
+     if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
      for(const row of [...channels,...rows]){
        const share=delegated.find(a=>a.version===row.channel)
        if(share){row.originalId=share.originalId;row.accountId=share.accountId}
        else if(!admin&&row.profileOwner!==s.id){row.accountId=null;row.name=null}
        delete row.profileOwner
      }
-     return {canvasPending,channels,total,page,pages,jobs:rows.map(row=>({...publicJob(row),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,channel:row.channel,originalId:row.originalId,accountId:row.accountId,name:row.name,submitter:row.submitter,active:!!row.accountId}))}
+     return {canvasPending,channels,total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,channel:row.channel,originalId:row.originalId,accountId:row.accountId,name:row.name,submitter:row.submitter,active:!!row.accountId}))}
    }
    const kind=d.kind
    permit(['image','movie'].includes(kind)&&allowed(s,kind))
@@ -282,11 +295,12 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
        return readBalance(config,false,client(config,request),request)
      },request)
    }
-   if(canvasOnly&&kind==='image'&&['/studio/create','/studio/batch-add'].includes(path)){
+   if(canvasOnly&&kind==='image'&&['/studio/create','/studio/batch-add','/studio/regenerate'].includes(path)){
      check(!batch,'画布任务由在线画布领取')
      check(webPool.some(a=>s.role==='admin'||a.shared),'请联系管理员分配生成账号')
      if(path==='/studio/batch-add')return batches(db,path,d,s)
      await verify()
+     if(path==='/studio/regenerate')return regenerateImage(db,d,s)
      return enqueueImage(db,d,s)
    }
    const id=d.accountId??(accounts.length===1?accounts[0].accountId:'default')

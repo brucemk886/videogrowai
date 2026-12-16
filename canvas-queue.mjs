@@ -24,6 +24,34 @@ async function reference(request,href){
  check(size,'参考图为空')
  return 'data:'+type+';base64,'+Buffer.concat(blocks).toString('base64')
 }
+export async function regenerateImage(db,d,user){
+ permit(allowed(user,'image'))
+ const row=await db.prepare(`SELECT j.prompt,j.urls,j.created,q.plan,q.product,q.batch FROM studio_jobs j
+ LEFT JOIN creative_queue q ON q.id=j.id AND q.owner=j.owner
+ WHERE j.id=? AND j.owner=? AND j.kind='image' AND j.status='completed'`).get(d.id,user.id)
+ permit(row)
+ check(Number.isInteger(d.index)&&d.index>=0&&JSON.parse(row.urls)[d.index],'请重新选择图片')
+ const plan=row.plan?JSON.parse(row.plan):{name:'图片生成',single:true,images:[],productRefs:[],refs:[]}
+ const prompt=d.prompt===undefined?row.prompt:d.prompt
+ check(typeof prompt==='string'&&prompt.trim()&&prompt.length<=3000,'提示词需为 1–3000 个字符')
+ delete plan.claim
+ delete plan.station
+ plan.prompt=prompt
+ plan.origin=d.id
+ plan.originIndex=d.index
+ plan.resultCreated??=row.created
+ plan.resultRoot??=d.id
+ plan.refs??=[]
+ if(plan.album)check(plan.album.id===d.albumId&&d.index===0,'图集已变化，请刷新')
+ const id=randomUUID(),now=Date.now()
+ const inserted=await db.prepare(`INSERT INTO creative_queue(id,owner,batch,kind,product,plan,state,created,touched)
+ SELECT ?,?,?,'image',?,?,'queued',?,? WHERE NOT EXISTS(
+   SELECT 1 FROM creative_queue WHERE owner=? AND json_extract(plan,'$.origin')=? AND json_extract(plan,'$.originIndex')=?
+   AND state NOT IN ('failed','cancelled')
+ ) RETURNING id`).get(id,user.id,row.batch||id,row.product||'',JSON.stringify(plan),now,now,user.id,d.id,d.index)
+ check(inserted,'图片正在生成或已更新，请刷新结果')
+ return {queued:true,id}
+}
 export async function enqueueImage(db,d,user){
  permit(allowed(user,'image'))
  const refs=d.productRefs??[],images=d.images??[],prompt=String(d.prompt||'').trim()

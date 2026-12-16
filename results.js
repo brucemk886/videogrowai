@@ -118,14 +118,56 @@ if(can('results')){
    detail.append(node('div',j.prompt||'未填写提示词'))
    detail.showModal()
  }
+ const editor=node('dialog','','regenEditor')
+ root.append(editor)
+ function editImage(j,index){
+   const preview=node('img'),body=node('div'),field=node('textarea'),label=node('label','生图提示词')
+   const count=node('small','','end'),error=node('small'),actions=node('div','','row')
+   const cancel=node('button','取消','end'),submit=node('button','重新生成','primary')
+   preview.src=j.urls[index];preview.alt='原图';preview.referrerPolicy='no-referrer'
+   label.className='row';label.htmlFor=field.id='regenPrompt';label.append(count)
+   field.value=j.prompt||'';field.maxLength=3000
+   field.oninput=()=>{
+     count.textContent=field.value.length+' / 3000'
+     submit.disabled=!field.value.trim()||field.value.length>3000
+     error.textContent=''
+   }
+   field.oninput()
+   cancel.onclick=()=>editor.close()
+   editor.oncancel=e=>{if(cancel.disabled)e.preventDefault()}
+   submit.onclick=async()=>{
+     if(submit.disabled)return
+     cancel.disabled=submit.disabled=field.disabled=true
+     submit.textContent='提交中…'
+     try{
+       await api('studio/regenerate',{kind:'image',id:j.id,index,albumId:j.album?.id,prompt:field.value===j.prompt?undefined:field.value})
+       chosen.delete(j.id+':'+index)
+       editor.close()
+       selection()
+       await load(current)
+     }catch(e){
+       error.textContent=e.message
+       cancel.disabled=submit.disabled=field.disabled=false
+       submit.textContent='重新生成'
+     }
+   }
+   actions.append(cancel,submit)
+   error.setAttribute('role','alert')
+   body.append(node('strong','修改提示词并重新生成'),node('small',j.album?'仅重生成图集第 '+(j.album.index+1)+' 张。':'仅重生成当前图片。'),label,field,error,node('small','成功后替换原图，失败保留原图。按 1 张图片计费。'),actions)
+   editor.replaceChildren(preview,body)
+   editor.showModal()
+   field.focus()
+ }
  const clock=new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
  const phases={
    'canvas:queued':'正在生成','canvas:preparing':'正在生成','canvas:sending':'正在生成',
    'canvas:uncertain':'正在核对结果，请勿重复提交','canvas:failed':'生成失败','canvas:paused':'已暂停'
  }
+ const replacing=(job,index)=>['queued','preparing','sending','paused','uncertain'].includes(job.reruns?.[index]?.state)
  function card(j){
    const group=node('div','','assetGroup'),image=j.kind==='image'
    for(const [i,url] of (j.urls.length?j.urls:[null]).entries()){
+     if(j.replaced?.includes(i))continue
      const published=j.published?.includes(i)??false
      if(publication.value!=='all'&&published!==(publication.value==='published')){
        chosen.delete(j.id+':'+i)
@@ -157,7 +199,8 @@ if(can('results')){
        media.onerror=()=>{media.hidden=true;frame.append(node('small','预览暂不可用','assetError'))}
        media.src=url
        if(j.urls.length>1)frame.append(node('span',(i+1)+' / '+j.urls.length,'assetIndex'))
-       if(can('publish')){
+       if(replacing(j,i))chosen.delete(j.id+':'+i)
+       else if(can('publish')){
          const key=j.id+':'+i,label=node('label','','pickMedia'),check=node('input')
          check.type='checkbox';check.value=key
          check.setAttribute('aria-label','选择'+title+(i+1))
@@ -190,7 +233,16 @@ if(can('results')){
      else if(j.batch)caption.append(node('small','批量队列 · '+j.productName,'assetOwner'))
      caption.append(prompt)
      if(isAdmin)caption.append(node('small',accountLabel(j),'assetOwner'))
-     caption.append(footer);item.append(frame,caption);group.append(item)
+     caption.append(footer)
+     if(image&&url&&j.status==='completed'&&j.canRegenerate){
+       const run=j.reruns?.[i],phase=run&&phases['canvas:'+run.state]
+       const edit=node('button','修改提示词并重新生成','assetConvert regenImage')
+       if(run?.state==='failed')caption.append(node('small',run.error||'重新生成失败，原图已保留'))
+       else if(phase){edit.disabled=true;edit.textContent=phase}
+       edit.onclick=()=>editImage(j,i)
+       caption.append(edit)
+     }
+     item.append(frame,caption);group.append(item)
    }
    if(image&&can('publish')&&group.children.length>1){
      const head=node('div','','pickGroup'),pick=node('button','选择整组')
@@ -213,7 +265,7 @@ if(can('results')){
        const block=node('div','','resultAlbum'),head=node('div','','row'),grid=node('div','','albumGrid')
        grid.style.gridTemplateColumns='repeat('+Math.max(4,a.size)+',minmax(0,1fr))'
        const members=jobs.filter(v=>v.album?.id===a.id)
-       const ready=members.filter(v=>v.urls.length&&(publication.value==='all'||!!v.published?.includes(0)===(publication.value==='published')))
+       const ready=members.filter(v=>v.urls.length&&!replacing(v,0)&&(publication.value==='all'||!!v.published?.includes(0)===(publication.value==='published')))
        const complete=ready.length===a.size
        if(can('publish')){
          const label=node('label'),pick=node('input','','albumPick')

@@ -73,9 +73,10 @@ export default {
      if(lock){check(!pending.has(s.id),'正在提交，请勿重复操作');pending.add(s.id)}
      try{
        const output=await studioService(db,cloudRequest,v,env.KIE_API_KEY)(path,d,s,verify)
-       if(d.kind==='image'&&(path==='/studio/create'||path==='/studio/batch-add'))ctx.waitUntil(fillSlots(db,v,ctx))
+       if(d.kind==='image'&&(path==='/studio/create'||path==='/studio/batch-add'||path==='/studio/regenerate'))ctx.waitUntil(fillSlots(db,v,ctx))
        if(path==='/studio/results'&&output.canvasPending){
          const visible=output.jobs.filter(j=>j.status==='canvas:sending'||j.status==='canvas:uncertain').map(j=>j.id)
+         for(const j of output.jobs)for(const r of Object.values(j.reruns))if(r.state==='sending'||r.state==='uncertain')visible.push(r.id)
          if(visible.length)ctx.waitUntil(collectImages(db,v,{visible}))
        }
        if(path==='/studio/download'){
