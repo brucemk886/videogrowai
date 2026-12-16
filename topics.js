@@ -192,7 +192,7 @@ if(can('topics'))(function(){
    [
      ['送礼吸引','礼物与日常用途','生活近景','第一眼能辨认商品，用实际用途点明送给谁',true],
      ['情感共鸣','收礼人的真实需要','生活细节特写','用送礼人留意到的小习惯解释为什么选它',false],
-     ['礼物展示','递接礼物的双手与商品','越肩近景','定格拆开包装露出商品的瞬间，突出一个贴合需求的细节，不虚构原厂包装',true],
+     ['礼物展示','递接礼物的双手与商品','越肩近景','包装已拆开，礼纸和丝带放在商品旁边，手指向细节，商品不被包裹或遮挡，突出一个贴合需求的细节，不虚构原厂包装',true],
      ['情绪促单','收礼人使用商品','侧面中近景','通过使用中的互动传递关心，不编造收礼反馈',true]
    ]
  ]
@@ -203,7 +203,7 @@ if(can('topics'))(function(){
    if(size===3&&t===blueprints[1])return [t.frames[1],t.frames[2],[...t.frames[3].slice(0,4),true]]
    if(size===2&&t===blueprints[3])return [t.frames[0],t.frames[4]]
    if(t===blueprints[3]&&size<5){
-     const reveal=['赠送与拆礼','收礼人双手和露出的商品','越肩近景','递出礼物，定格拆开包装露出真实商品的瞬间，不虚构原厂包装',true]
+     const reveal=['赠送与拆礼','收礼人双手和露出的商品','越肩近景','展示已拆开包装的完整商品，礼纸放在旁边，手不遮挡机身，不虚构原厂包装',true]
      return indices.map(i=>i===2?reveal:t.frames[i])
    }
    if(size===2&&t===blueprints[1])return [t.frames[1],['操作对照','商品与同一对象','相同机位','用操作步骤对照原先做法',true]]
@@ -404,7 +404,7 @@ if(can('topics'))(function(){
  const groups=()=>[chosen(0),...expression.map(i=>chosen(i).length?chosen(i):field('mode').value==='all'?[null]:eligible(i)),chosen(3),chosen(4)]
  const cost=n=>n*(kind==='image'?1:({mini:2,fast:3,standard:5})[field('variant').value]*Number(field('duration').value))
  const msg=e=>warn.textContent=e.message
- function refLimit(){return Math.min(photoCount,kind==='movie'?3:1)}
+ function refLimit(){return Math.min(photoCount,kind==='movie'?3:isAlbum()?4:1)}
  function summary(){
    q('.refCount').textContent=photoCount?'自动使用'+(refLimit()===photoCount?'全部 ':'前 ')+refLimit()+' 张产品图作为参考':''
 
@@ -413,7 +413,7 @@ if(can('topics'))(function(){
    q('.albumPanel').hidden=!album||!product
    q('.combination').hidden=field('mode').parentElement.hidden=album
    if(album&&product){
-     q('.refCount').textContent='按分镜匹配产品主图，预览时可逐张调整'
+     q('.refCount').textContent='商品出镜时使用 '+refLimit()+' 张产品参考图，首张确定外观'
      albumPanel()
    }
    const sets=groups(),total=sets.reduce((a,b)=>a*b.length,1)
@@ -740,36 +740,61 @@ if(can('topics'))(function(){
  }
  function frameBrief(g,j){
    const s=g.shots[j]
-   return [g.roles[j],s.subject,s.shot,'商品占比：'+s.scale,s.useRef?'主图仅参考商品外观，不复刻构图':'不使用参考图',s.action].join(' · ')
+   return [g.roles[j],s.subject,s.shot,'商品占比：'+s.scale,s.useRef?'首图严格锁定商品外形和结构，其他角度仅补充细节，不复刻背景':'不使用参考图',s.action].join(' · ')
+ }
+ function sceneSource(g,j){
+   return [frameBrief(g,j),g.rules,g.visual,g.prompts[j],g.shots[j].scale==='不出镜'?'':g.productName+' '+g.benefit].join('\n')
+ }
+ function synced(g,j){
+   const en=g.englishPrompts[j]
+   return g.sources[j]===sceneSource(g,j)&&/[a-z]/i.test(en)&&!/[\u3400-\u9fff]/u.test(en)
  }
  function imagePrompt(g,j){
-   const body=g.prompts[j].trim(),headline=g.headlines[j].trim()
-   if(!body)return ''
-   const closing=j===g.roles.length-1?g.close:null
-   const lines=['竖版 9:16。以本页分镜为准：'+frameBrief(g,j),
-     '本组视觉要求：'+g.rules,g.shots[j].scale==='不出镜'?'本页不展示商品':'商品：'+g.productName,
-     '本组切入点：'+g.creative.angle+'。满屏实景，禁止小图嵌套、宽边框和大块空白。为文字留出明暗均匀的实景区域，远离脸、手和商品。',
-     g.visual,body,
-     headline?'主标题只写「'+headline+'」':'',
-     closing?.promo?'标题下方仅突出已确认折扣「'+closing.promo+'」，不添加原价、期限或库存':'不得虚构优惠、限时、包邮、成交或库存',
-     closing?.cta.trim()?(closing.promo?'在折扣下方用':'在标题下方用')+closing.layout+'呈现行动引导'+(closing.translate?'，译为指定内容语言':'')+'「'+closing.cta.trim()+'」。不模拟平台按钮，不遮挡主体。':'',
-     '文字排版以本条为准：全组统一现代无衬线半粗体，字形干净，纯白配深背景或炭黑配浅背景。禁止描边、投影、发光、衬线字、字幕条、贴纸和按钮。背景杂乱时调整取景。标题放在上方距顶约15%的自然留白处，左对齐，最多两行，字高约画宽的'+(j?'6%':'8%')+'，左右留边，避开右侧和底部界面。'
-
+   if(!synced(g,j)||!g.prompts[j].trim())return ''
+   const title=g.headlines[j].trim(),end=j===g.roles.length-1?g.close:null
+   return [
+     'One uninterrupted photorealistic vertical 9:16 photograph. The real scene reaches all four edges, including behind text. No matte, title panel, solid bands, letterboxing, frame, rounded corners, inset, poster, collage, carousel dots or watermark.',
+     g.englishPrompts[j].trim(),
+     !g.shots[j].useRef?'Keep the product out of frame.':'Highest priority: depict ONE exact product. Image 1 defines the silhouette, proportions, curvature, color and finish. Other views only clarify details of that same item. Preserve the number, size and relative positions of controls, handles, lids, seams and logo. No redesign, mirroring, warping or added parts. Match a documented angle with natural perspective. Keep wrapping, ribbons, hands and props clear of identifying details. Ignore reference backgrounds and captions.',
+     'Render only the following requested overlays. Do not invent claims, offers, prices or extra text.',
+     title?'Headline, verbatim: '+JSON.stringify(title):'',
+     end?.promo?'Discount under the headline, verbatim: '+JSON.stringify(end.promo):'',
+     end?.cta.trim()?'Final line in smaller type: '+JSON.stringify(end.cta.trim())+(end.translate?' (translate into the language of the headline)':''):'',
+     'Use clean semibold sans serif, white on dark or charcoal on light. No stroke, shadow, glow, stickers, buttons or text boxes. Print text directly over a low-detail area of the photograph, away from faces and product. Keep the photograph visible behind every letter. Headline up to two lines, letter height about '+(j?'6':'8')+'% of frame width. Keep faces, hands, product and right and bottom UI areas clear.'
    ].filter(Boolean).join('\n')
-   const facts='\n商品资料（仅供核对，不排版）：'+g.benefit
-   return g.benefit&&g.shots[j].scale!=='不出镜'&&lines.length+facts.length<=3000?lines+facts:lines
  }
  function reviewAlbums(data,groups,name,useAI,size){
+   function initEnglish(g,values){
+     g.englishPrompts=g.prompts.map((_,j)=>values?.[j]||'')
+     g.sources=g.prompts.map((_,j)=>sceneSource(g,j))
+   }
+   groups.forEach(g=>initEnglish(g))
    function applyAlbum(g,out){
      Object.assign(g,out,{title:out.title?.trim()||g.draft.title,caption:out.caption?.trim()||g.draft.caption,
        tags:out.tags?.trim()||'',ready:true,selected:true,error:''})
+     initEnglish(g,out.englishPrompts)
    }
    const modal=node('dialog','','topicReview albumReview'),heading=node('div','','row'),list=node('div','','draftList')
    const cancel=btn('返回调整',()=>modal.close()),footer=node('div','','draftFooter'),total=node('strong'),status=node('small'),error=node('p')
    const submit=node('button','','primary')
    cancel.className='end'
    heading.append(node('h2',name+' · 图集描述词预览'),cancel)
-   footer.append(total,submit)
+   const sync=btn('',async()=>{
+     if(busy)return
+     busy=true;error.textContent='';update()
+     try{
+       for(const g of selected()){
+         const ids=g.prompts.map((_,j)=>j).filter(j=>!synced(g,j))
+         if(!ids.length)continue
+         status.textContent='正在同步图集 '+(groups.indexOf(g)+1)+' 的英文生图指令…'
+         const out=await call('prompts',{...data,prompts:['Translate scenes'],album:{structure:g.structure,roles:g.roles,translate:ids.map(j=>sceneSource(g,j))}})
+         ids.forEach((j,k)=>{g.englishPrompts[j]=out.englishPrompts[k];g.sources[j]=sceneSource(g,j)})
+       }
+       status.textContent='英文指令已同步，确认后才会生图。'
+     }catch(e){error.textContent=e.message;status.textContent='已保留中文稿和已同步的英文指令。'}
+     finally{busy=false;draw()}
+   })
+   footer.append(total,sync,submit)
    modal.append(heading,status,list,error,footer)
    document.body.append(modal)
    let busy=false
@@ -807,7 +832,12 @@ if(can('topics'))(function(){
      const n=selected().length
      total.textContent='已选 '+n+' 组 · '+n*size+' 张'+(isAdmin?' · 预计 '+n*size+' 积分':'')
      submit.textContent='确认提交生成图集'
-     submit.disabled=busy||!n
+     const pending=selected().map(g=>g.prompts.filter((_,j)=>!synced(g,j)).length).filter(Boolean)
+     sync.hidden=!pending.length||!hasAI
+     sync.disabled=busy
+     sync.textContent='同步英文 · '+pending.reduce((a,b)=>a+b,0)+' 张（按量计费，预计 '+pending.length+' 次）'
+     if(pending.length&&!hasAI)total.textContent+=' · 请在高级设置填写英文指令'
+     submit.disabled=busy||!n||pending.length>0
      cancel.disabled=list.inert=busy
    }
    function input(g,key,label,max,multi=false){
@@ -841,27 +871,38 @@ if(can('topics'))(function(){
          grid.style.gridTemplateColumns='repeat('+size+',minmax(0,1fr))'
          g.roles.forEach((role,j)=>{
            const cell=node('div','','storyFrame'),shot=g.shots[j]
-           const toggle=node('input'),label=node('label','使用产品主图','frameRef')
+           const toggle=node('input'),label=node('label','商品出镜并使用参考图','frameRef')
            toggle.type='checkbox';toggle.checked=shot.useRef;label.prepend(toggle)
            const scale=input(shot,'scale','商品占比',40)
+           scale.lastChild.disabled=!shot.useRef
            toggle.onchange=()=>{
              shot.useRef=toggle.checked
-             if(toggle.checked&&shot.scale==='不出镜')scale.lastChild.value=shot.scale='自然入镜'
+             scale.lastChild.disabled=!shot.useRef
+             scale.lastChild.value=shot.scale=shot.useRef?'自然入镜':'不出镜'
            }
            const bar=node('div','','frameBar')
            bar.append(node('strong','0'+(j+1)+'  '+role))
-           const headline=input(g.headlines,j,'画面短句',120,true),description=input(g.prompts,j,'画面描述词',2200,true)
+           const headline=input(g.headlines,j,'画面短句',120,true),description=input(g.prompts,j,'画面描述词（中文）',2200,true)
            headline.className='frameHeadline'
            cell.append(bar,headline,description)
            const advanced=node('details','','albumAdvanced')
            advanced.append(node('summary','高级设置'),input(shot,'subject','画面主体',60),input(shot,'shot','镜头',60),scale,label)
            const preview=node('details','','framePrompt'),full=node('div')
-           preview.append(node('summary','查看最终生图描述词'),full)
-           const refresh=()=>{full.textContent=imagePrompt(g,j)}
+           const english=input(g.englishPrompts,j,'英文生图指令（可手动填写）',1750,true)
+           english.lastChild.addEventListener('input',()=>{g.sources[j]=sceneSource(g,j)})
+           preview.append(node('summary','查看最终英文生图指令'),full)
+           const refresh=(event)=>{
+             const valid=synced(g,j)
+             full.textContent=imagePrompt(g,j)||'请同步英文或手动填写英文指令。'
+             advanced.firstChild.textContent=valid?'高级设置':'高级设置 · 英文待同步'
+             english.lastChild.value=g.sources[j]===sceneSource(g,j)?g.englishPrompts[j]:''
+             if(event)update()
+           }
+           refresh()
            preview.ontoggle=refresh
            cell.addEventListener('input',refresh);cell.addEventListener('change',refresh)
            visual.addEventListener('input',refresh)
-           advanced.append(preview);cell.append(advanced)
+           advanced.append(english,preview);cell.append(advanced)
            if(j===size-1){
              cell.append(input(g.close,'cta','末图行动引导',80))
              if(g.close.promo)cell.append(node('strong','商品折扣  '+g.close.promo,'albumPromo'))
@@ -878,6 +919,7 @@ if(can('topics'))(function(){
                  if(g.prompts.some((v,k)=>k!==j&&v.trim()===out.prompt))throw Error('新描述词与其他页重复')
                  g.prompts[j]=description.lastChild.value=out.prompt
                  g.headlines[j]=headline.lastChild.value=out.headline
+                 g.englishPrompts[j]=out.englishPrompt;g.sources[j]=sceneSource(g,j)
                  refresh()
                  status.textContent='已更新图集 '+(i+1)+' 的第 '+(j+1)+' 张，其他内容已保留。'
                }catch(e){error.textContent=e.message;status.textContent='单张重写失败，已保留原稿。'}
@@ -916,10 +958,11 @@ if(can('topics'))(function(){
        }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}
      }
      busy=false;draw()
-     status.textContent=done===targets.length?'描述词已生成，可编辑。确认提交后才会生成图片。':done?'部分描述词生成失败，已保留其他组。':'未获取到新的描述词，尚未提交生图。'
+     status.textContent=done===targets.length?'中文预览，英文生图。修改画面描述后请同步英文，确认提交后才会生成图片。':done?'部分描述词生成失败，已保留其他组。':'未获取到新的描述词，尚未提交生图。'
    }
    submit.onclick=async()=>{
      if(busy||!selected().length)return
+     if(selected().some(g=>g.shots.some(s=>s.useRef===(s.scale==='不出镜')))){error.textContent='请检查商品占比与出镜设置是否一致';return}
      if(selected().some(g=>offerExpired(g.close))){error.textContent='优惠已过期，请返回调整';return}
      const rows=selected().map(g=>{
        const {row,theme,roles,title,caption,tags}=g

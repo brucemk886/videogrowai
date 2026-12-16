@@ -21,8 +21,15 @@ function connect(row,vault){
 }
 export async function material(db,job,plan,row,api,vault){
  const files=[],user={id:job.owner,role:'user',policy:{features:['image']}}
- const refs=plan.single?plan.productRefs:plan.refs.length?[{id:job.product,edited:plan.edited}]:[]
- for(const ref of refs)files.push((await products(db,'/studio/product-photo',ref,user)).photo)
+ if(plan.single){
+   for(const ref of plan.productRefs)files.push((await products(db,'/studio/product-photo',ref,user)).photo)
+ }else if(plan.refs.length){
+   const {photos}=await products(db,'/studio/product-photo',{id:job.product,edited:plan.edited,all:true},user)
+   for(const index of plan.refs){
+     if(!photos[index]?.photo)throw Error('产品参考图已变化')
+     files.push(photos[index].photo)
+   }
+ }
  const images=[...(plan.images??[])]
  if(files.length){
    const upload=async file=>{

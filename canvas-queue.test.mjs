@@ -219,7 +219,7 @@ test('one planning call creates four ordered image jobs only after confirmation,
  db.exec("ALTER TABLE users ADD COLUMN name TEXT; ALTER TABLE studio_profiles ADD COLUMN name TEXT; ALTER TABLE studio_profiles ADD COLUMN ttoId TEXT; CREATE TABLE jobs(entry TEXT)")
  db.prepare("INSERT INTO products(id,edited,name,photo,thumb) VALUES('p',1,'test',?,'thumb')").run(JSON.stringify([{photo:'data:image/jpeg;base64,/9j/AA=='}]))
  const roles=['封面','反转','验证','收尾']
- const album={theme:'早餐',visual:'白色厨房',title:'Breakfast',caption:'Morning',tags:'#home',prompts:['one','two','three','four']}
+ const album={englishPrompts:['One','Two','Three','Four'],theme:'早餐',visual:'白色厨房',title:'Breakfast',caption:'Morning',tags:'#home',prompts:['one','two','three','four']}
  let calls=0
  const handle=studioService(db,async(url,options)=>{
    calls++
@@ -233,6 +233,7 @@ test('one planning call creates four ordered image jobs only after confirmation,
  const out=await run('batch-prompts',{...input,album:{structure:'反常识型',roles},prompts:['test'],briefs:['test']})
  assert.equal(calls,1)
  assert.equal(out.prompts.length,4)
+ assert.deepEqual(out.englishPrompts,album.englishPrompts)
  assert.equal((await run('results')).total,0)
  const batch=crypto.randomUUID()
  const row={topic:'a',format:'b',style:'c',people:'d',scene:'e',key:'k',album:{...out,roles,useRefs:[false,true,true,false],promo:'USD 80',until:'2032-12-31'}}
@@ -268,7 +269,7 @@ test('single album rewrite requests one frame and rejects invalid or incomplete 
  const {db,user}=fixture(t)
  db.prepare("INSERT INTO products(id,edited,name,photo,thumb) VALUES('p',1,'test',?,'thumb')").run('data:image/jpeg;base64,/9j/AA==')
  const data={kind:'image',product:'p',edited:1,refs:[0],prompts:['商品信息'],briefs:['第二张原稿'],album:{structure:'原生场景展示',roles:['结果吸引','痛点共鸣','操作证明','价值促单'],rewriteIndex:1}}
- const result={headline:'Empty again?',prompt:'俯拍空纸盒'}
+ const result={headline:'Empty again?',prompt:'俯拍空纸盒',englishPrompt:'Overhead view of an empty carton'}
  let calls=0
  const handle=studioService(db,async(url,options)=>{
    calls++
@@ -283,4 +284,38 @@ test('single album rewrite requests one frame and rejects invalid or incomplete 
  data.album.rewriteIndex=4
  await assert.rejects(run(),/单张/)
  assert.equal(calls,2)
+})
+
+test('album material keeps the main image first, includes details, and fails on missing references',async t=>{
+ const {db}=fixture(t)
+ const {material}=await import('./cloud/canvas.mjs')
+ const {createHash}=await import('node:crypto')
+ const hash=value=>createHash('sha256').update(value).digest('hex')
+ const photos=[0,1,2,3].map(i=>({photo:'photo'+i}))
+ db.prepare("INSERT INTO products(id,edited,name,photo) VALUES('p',1,'test',?)").run(JSON.stringify(photos))
+ db.exec('CREATE TABLE IF NOT EXISTS studio_upload_cache(cacheKey TEXT PRIMARY KEY,payload TEXT,expires INTEGER)')
+ const urls=photos.map((p,i)=>{
+   const url='https://image.tiktokcdn.com/view'+i
+   db.prepare('INSERT INTO studio_upload_cache(cacheKey,payload,expires) VALUES(?,?,?)').run('img2:'+hash(JSON.stringify(['v','profile']))+':'+hash(p.photo),JSON.stringify({url}),Date.now()+60000)
+   return url
+ })
+ const read=refs=>material(db,{owner:'u',product:'p'},{refs,edited:1},{version:'v',profile:'profile'},{},{unprotect:v=>v})
+ assert.deepEqual(await read([0,1,2,3]),urls)
+ assert.deepEqual(await read([]),[])
+ await assert.rejects(read([0,4]),/参考图/)
+})
+test('sync translates only changed scenes and refuses untranslated text',async t=>{
+ const {db,user}=fixture(t)
+ db.prepare("INSERT INTO products(id,edited,name,photo) VALUES('p',1,'test',?)").run('data:image/jpeg;base64,/9j/AA==')
+ const translate=['厨房里的早餐']
+ const data={kind:'image',product:'p',edited:1,refs:[0],prompts:['Translate scenes'],album:{structure:'日常',roles:['开场','结尾'],translate}}
+ const result={englishPrompts:['Breakfast in a home kitchen']}
+ const handle=studioService(db,async(url,options)=>{
+   assert.deepEqual(JSON.parse(JSON.parse(options.body).contents[0].parts[1].text),{scenes:translate})
+   return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(result)}]},finishReason:'STOP'}]})
+ },{},'mock')
+ const run=()=>handle('/studio/batch-prompts',data,user,async()=>{})
+ assert.deepEqual(await run(),result)
+ result.englishPrompts=['Breakfast 早餐']
+ await assert.rejects(run(),/英文画面/)
 })
