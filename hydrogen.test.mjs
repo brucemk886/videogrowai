@@ -176,6 +176,9 @@ test('import a fenced album without calling Kie, keeping quoted copy and removin
  const run=(n,role='admin')=>service('/studio/batch-prompts',{importText,kind:'image',album:{roles:Array(n).fill('role')}},{role,policy:{features:[]}},async()=>{})
  const out=await run(4)
  assert.equal(out.caption,'Morning')
+ const partial={...raw,title:'',caption:'',tags:['#home'],headlines:['A gift','Simple','Daily','Save it']}
+ const recovered=await service('/studio/batch-prompts',{importText:JSON.stringify(partial),kind:'image',album:{roles:Array(4).fill('role')}},{role:'admin'},async()=>{})
+ assert.deepEqual([recovered.title,recovered.caption,recovered.tags],['A gift','Simple Daily Save it','#home'])
  assert.deepEqual(out.prompts.map(v=>v.split('\n').at(-1)),raw.prompts)
  await assert.rejects(run(3),/不完整/)
  await assert.rejects(run(4,'user'),{status:403})

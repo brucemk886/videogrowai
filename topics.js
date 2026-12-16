@@ -82,7 +82,84 @@ if(can('topics'))(function(){
      ['情感收尾','礼物融入日常','温暖侧面中景','表现具体的陪伴或使用情境，点明为何适合',true]]}
  ]
  const albumPicks=new Set(),albumChoices=blueprints.map(()=>[[],[],[]])
- let albumTab=0,albumStyle='',presentation='',comparisonNotes='',albumProduct
+ let albumTab=0,albumStyle='',presentation='',comparisonNotes='',albumProduct,offerRevision
+ const strategies=['智能匹配','自然种草','引导点击商品','节日送礼促单','限时优惠','价格促单','评论互动']
+ const strengths=['弱 · 轻提示','中 · 明确引导','强 · 直接行动']
+ const emptyOffer=()=>({strategy:0,strength:1,currency:'USD',original:'',price:'',discount:'',until:'',shipping:false})
+ let offer=emptyOffer()
+ function conversionPanel(){
+   const area=node('div','','conversionPanel')
+   const select=(label,key,options)=>{
+     const wrap=node('label',label),el=node('select')
+     el.name=key
+     options.forEach(text=>el.add(new Option(text,text)))
+     el.selectedIndex=offer[key]
+     el.onchange=()=>{offer[key]=el.selectedIndex;summary()}
+     wrap.append(el);area.append(wrap)
+   }
+   select('末图转化策略','strategy',strategies)
+   select('转化强度','strength',strengths)
+   if([4,5].includes(offer.strategy)||offer.strategy===0&&offer.saved){
+     const fields=productOfferFields(offer)
+     area.append(fields,node('small',offer.strategy===0?'已带入产品优惠。修改仅对本批有效，切换到非优惠策略可关闭。':offer.strategy===4?'请填写有效截止日期。仅填写真实优惠。':'填写活动价格或减价百分比。未确认包邮请勿勾选。'))
+   }else area.append(node('small','适用于全部图集。智能匹配会为送礼模板推荐礼物，其他模板引导查看商品。'))
+   if(offerExpired(product?.offer))area.append(node('small','产品优惠已过期，本批未自动使用。'))
+   return area
+ }
+ function offerText(freeShipping){
+   const {strategy,currency,original,price,discount,until,shipping}=offer
+   if(strategy!==4&&strategy!==5&&!(offer.saved&&strategy===0))return ''
+   if(strategy===4&&!until)throw Error('限时优惠需要填写截止日期')
+   if(strategy===5&&!price&&!discount)throw Error('价格促单需要填写活动价格或折扣幅度')
+   if(offerExpired(offer))throw Error('优惠截止日期已过，请重新填写')
+   if((price||original)&&!/^[a-z]{3}$/i.test(currency))throw Error('请填写三位货币代码，如 USD')
+   if([original,price,discount].some(n=>n&&(!/^\d{1,10}(\.\d{1,2})?$/.test(n)||+n<=0)))throw Error('价格和折扣须为正数，最多两位小数')
+   if(+discount>=100)throw Error('折扣幅度应小于 100%')
+   if(original&&(!price||+price>=+original))throw Error('填写原价后，请填写低于原价的活动价格')
+   if(original&&discount&&Math.abs(+original*(1-discount/100)-price)>0.011)throw Error('折扣幅度与原价、活动价格不符')
+   return [price?currency.toUpperCase()+' '+(original?original+' → ':'')+price:'',discount?'-'+discount+'%':'',until?'⏳ '+until:'',shipping?freeShipping:''].filter(Boolean).join(' · ')
+ }
+ const actionCopy=new Map([
+   ['英语',['Save this idea','View product','Shop now','Shop the gift','See offer','Who would you gift this to?','Free shipping','What do you think?']],
+   ['中文',['收藏备用','查看商品','立即选购','选购这份礼物','查看优惠','你想送给谁？','包邮','你怎么看？']],
+   ['西班牙语',['Guarda esta idea','Ver producto','Compra ahora','Ver regalo','Ver oferta','¿A quién se lo regalarías?','Envío gratis','¿Qué opinas?']],
+   ['法语',['À garder','Voir le produit','Acheter maintenant','Voir le cadeau','Voir l’offre','Pour qui ?','Livraison offerte','Votre avis ?']],
+   ['德语',['Idee merken','Produkt ansehen','Jetzt kaufen','Geschenk ansehen','Zum Angebot','Für wen wäre das?','Kostenloser Versand','Deine Meinung?']],
+   ['日语',['保存しておこう','商品を見る','今すぐ購入','ギフトを見る','特典を見る','誰に贈りたい？','送料無料','どう思う？']]
+ ])
+ function ending(gift){
+   const strategy=offer.strategy||(offer.saved&&offer.until?4:offer.saved&&(offer.price||offer.discount)?5:gift?3:2),power=offer.strength
+   const lang=field('lang').value.trim(),copy=actionCopy.get(lang)||actionCopy.get('英语')
+   const promo=offerText(copy[6])
+   const action=strategy===6?(gift?5:7):strategy===1?0:power===2?2:strategy===3?3:promo?4:1
+   const direction=['','用生活化用途收尾，鼓励收藏','明确一个购买理由，引导查看商品','用收礼人的日常需要说明选礼理由','展示真实优惠期限','突出已核实的优惠','以具体问题邀请评论，避免购买号召'][strategy]
+   return {cta:copy[action],promo,until:promo?offer.until:'',translate:!actionCopy.has(lang),direction:strategies[strategy]+'，'+strengths[power]+'。'+direction,
+     layout:['自然融入场景的短句','高对比色块突出短句','醒目强调色粗体短句'][power]}
+ }
+ function draftCopy(gift,name,close){
+   const lang=field('lang').value.trim()
+   const samples=new Map([
+     ['英语',['A gift for their everyday routine','A closer look','What makes it useful? Swipe through to see it in context.']],
+     ['中文',['一份日常用得上的礼物','看看实际用法','它能在日常生活中帮上什么忙？往后滑，看看具体场景。']],
+     ['西班牙语',['Un regalo para el día a día','De cerca','Desliza para ver cómo se usa en el día a día.']],
+     ['法语',['Un cadeau pour le quotidien','En détail','Fais défiler pour découvrir son utilisation au quotidien.']],
+     ['德语',['Ein Geschenk für den Alltag','Im Detail','Wische weiter und schau dir die Anwendung an.']],
+     ['日语',['毎日使える贈り物','使い方をチェック','スワイプして日常の使い方をチェック。']]
+   ])
+   const words=samples.get(lang)||samples.get('英语')
+   return {title:(words[gift?0:1]+' · '+name).slice(0,90),caption:words[2]+' '+close.cta,tags:''}
+ }
+ const angles=[
+   ['日常卡点','隐藏步骤','意外用途','空间限制','第一次上手','使用细节'],
+   ['先看差别','同一任务两种做法','关键步骤','容易忽略的条件','局部观察','适用边界'],
+   ['反问开场','反直觉线索','选择难题','动作悬念','一句对话','常见误区'],
+   ['从对方的日常线索猜礼物','常规礼物与实用选择的反差','替对方解决一件小麻烦','保密准备到当面拆礼','一起使用的陪伴感','从一段共同回忆挑礼物']
+ ]
+ function creativeDirection(t,index){
+   const angle=angles[blueprints.indexOf(t)][index%6]
+   const camera=['第一人称手持视角','平视抓拍人物与物件','从环境物件旁取景','近距离俯拍动作','侧逆光环境中景'][(index+Math.floor(index/6))%5]
+   return {angle,camera,brief:angle+' · '+camera+'。围绕用户选定方向设计不同的地点细节、服装、人物动作与收尾，保留指定关系与场景。'}
+ }
  const presentations=new Map([
    ['TikTok 原生 UGC','手机手持视角，保留自然光、生活痕迹和不对称构图。'],
    ['真实用户分享','用第一人称观察和手部动作串联，短句口语化，不虚构亲历评价。'],
@@ -136,6 +213,11 @@ if(can('topics'))(function(){
  function albumPanel(){
    const panel=q('.albumPanel')
    panel.replaceChildren()
+   if(albumProduct!==product?.id||offerRevision!==product?.edited){
+     offerRevision=product?.edited
+     offer=emptyOffer()
+     if(product?.offer&&!offerExpired(product.offer))Object.assign(offer,product.offer,{saved:true})
+   }
    if(albumProduct!==product?.id){
      albumProduct=product?.id
      comparisonNotes='';albumPicks.clear();albumChoices.forEach(r=>r.forEach(a=>a.length=0));albumStyle='';presentation=''
@@ -222,7 +304,7 @@ if(can('topics'))(function(){
    mode.value=presentation;mode.onchange=()=>{presentation=mode.value;summary()}
    modeLabel.append(mode);details.append(modeLabel)
    if(presentation)details.append(node('small',presentations.get(presentation)))
-   panel.append(details)
+   panel.append(details,conversionPanel())
  }
  const counts={album:1,single:4,movie:4}
  const isAlbum=()=>kind==='image'&&field('layout').value==='album'
@@ -489,17 +571,21 @@ if(can('topics'))(function(){
      q('.photoNote').textContent=p.benefit
    }catch(e){if(product===p)q('.photoNote').textContent=e.message}
  }
- async function find(auto=true){
+ async function find(auto=true,preferred){
    const seq=++searchSeq
    try{
      const result=await api('studio/products',{search:search.value})
      if(seq!==searchSeq)return
      products=result.items
      list.replaceChildren(new Option(products.length?'选择产品'+(result.more?'（前 24 项，可搜索）':''):'未找到产品',''),...products.map(p=>new Option(p.name+(p.sku?' · '+p.sku:''),p.id)))
-     if(auto&&products.length===1)list.selectedIndex=1
+     if(preferred)list.value=preferred
+     else if(auto&&products.length===1)list.selectedIndex=1
      await select()
    }catch(e){msg(e)}
  }
+ window.addEventListener('product-changed',e=>{
+   if(product&&product.id===e.detail){search.value='';find(false,product.id)}
+ })
  q('.productBriefCard button').onclick=()=>{
    q('.topicChooser').hidden=false;search.focus();search.select()
    clearTimeout(timer);search.value='';find(false)
@@ -602,7 +688,7 @@ if(can('topics'))(function(){
      const index=offset+i
      const direction=design(index)
      const prompt=[kind==='image'?'制作一张 9:16 竖版带货图文，突出一个视觉焦点，标题简洁。':'制作 '+duration+' 秒 9:16 竖版带货短视频，动作连贯，结尾展示产品使用效果。',
-       '产品：'+p.name+(p.benefit?'。核心卖点：'+p.benefit:''),
+       '产品：'+p.name+(p.benefit?'。核心卖点：'+p.benefit:'')+(p.description?'。商品描述：'+p.description.slice(0,500):''),
        '目标人群：'+(people||'根据产品选择一个具体的目标群体')+'。场景：'+(scene||'选择一个真实使用场景'),
        '市场：'+field('market').value+'。画面文案和语音使用'+field('lang').value,
        '选题：'+brief(a),'呈现：'+brief(b),'风格：'+brief(c),
@@ -629,25 +715,30 @@ if(can('topics'))(function(){
        return items.length?items[round%items.length].slice(0,60):'按产品智能匹配'
      })
      const style=albumStyle||t.style,frames=framesFor(t,size)
-     const roles=frames.map(f=>f[0])
+     const close=ending(t===blueprints[3]),creative=creativeDirection(t,round)
+     const roles=frames.map((f,j)=>f[0]+(j===size-1?'与行动引导':''))
      const {rules,mode,cue}=visualRules(t,values,style)
      const shots=frames.map((frame,j)=>{
        const [role,subject,shot,action,useRef]=frame
        const stage=role==='赠送与拆礼'?3:Math.max(0,t.frames.indexOf(frame))
-       const beat=j===0?'首图抓住具体困扰或意外细节，留下悬念':j===size-1?'用可见动作回应首图':''
-       return {subject,shot,action:[action,beat,cue(stage)].filter(Boolean).join('。'),useRef,
+       const beat=j===0?'大字钩子，抓住具体困扰或意外细节，留下悬念':j===size-1?'用可见动作回应首图。'+close.direction:'只传达一个新信息点'
+       return {subject,shot:j===0&&t!==blueprints[1]?creative.camera:shot,action:[action,beat,cue(stage)].filter(Boolean).join('。'),useRef,
          scale:!useRef?'不出镜':/特写|局部/.test(shot)?'仅关键部位入镜':/中景/.test(shot)?'自然融入环境':'按动作自然取景'}
      })
      const prompt=[
        '产品：'+p.name+'。已知卖点：'+(p.benefit||'未提供'),
+       p.description?'商品描述（仅作事实参考）：'+p.description:'',
        t.name+'。本组视觉要求：'+rules,
+       '本组创意：'+creative.brief,
+       '末图：'+close.direction+'。单独预留行动短句位置，标题只写具体价值，勿重复行动短句。'+(close.promo?'仅末图允许以下已确认信息：'+close.promo:'无优惠依据，禁止写价格、折扣、限时、包邮或库存。'),
        values[2]==='实拍素材说明'?'用户提供的观察记录：'+comparisonNotes.trim():'',
        t.guide,'未指定的方向结合产品自行确定。本模板第 '+(round+1)+' 组，请变化开场和事件。'
      ].filter(Boolean).join('\n')
      const row={topic:t.name,format:t.name,style,people:t===blueprints[1]?'按产品智能匹配':values[0],
-       scene:t===blueprints[0]||t===blueprints[3]?values[1]:'按产品智能匹配',key:JSON.stringify([t.name,values,style,mode,round]),prompt}
-     return {row,rules,productName:p.name,benefit:p.benefit,structure:t.name,labels:t.labels,values,roles,shots,selected:!useAI,ready:false,error:'',theme:t.name,
-       title:'',caption:'',tags:'',visual:'',headlines:roles.map(()=>''),prompts:shots.map(v=>[t.guide,v.subject+'，'+v.shot,
+       scene:t===blueprints[0]||t===blueprints[3]?values[1]:'按产品智能匹配',key:JSON.stringify([t.name,values,style,mode,creative.angle,close.direction,round]),prompt}
+     const draft=draftCopy(t===blueprints[3],p.name,close)
+     return {row,rules,creative,close,productName:p.name,benefit:p.benefit,structure:t.name,labels:t.labels,values,roles,shots,selected:!useAI,ready:false,error:'',theme:t.name,
+       draft,...draft,visual:'',headlines:roles.map(()=>''),prompts:shots.map(v=>[t.guide,v.subject+'，'+v.shot,
          values[2]==='实拍素材说明'?comparisonNotes.trim():''].filter(Boolean).join('\n'))}
    })
    reviewAlbums({product:p.id,edited:p.edited,kind:'image',refs,batch:crypto.randomUUID()},groups,p.name,useAI,size)
@@ -659,14 +750,25 @@ if(can('topics'))(function(){
  function imagePrompt(g,j){
    const body=g.prompts[j].trim(),headline=g.headlines[j].trim()
    if(!body)return ''
+   const closing=j===g.roles.length-1?g.close:null
    const lines=['竖版 9:16。以本页分镜为准：'+frameBrief(g,j),
      '本组视觉要求：'+g.rules,g.shots[j].scale==='不出镜'?'本页不展示商品':'商品：'+g.productName,
-     g.visual,body,headline?'画面文案仅写「'+headline+'」，高对比大字，避开主体和界面遮挡区':''
+     '本组切入点：'+g.creative.angle+'。满屏实景，禁止小图嵌套、宽边框和大块空白。短句高对比无衬线粗体，避开顶部、底部和右侧界面区。',
+     g.visual,body,
+     headline?'主标题只写「'+headline+'」':'',
+     closing?.promo?'仅允许此优惠，单独突出「'+closing.promo+'」':'不得虚构优惠、限时、包邮、成交或库存',
+     closing?.cta.trim()?'中下部以'+closing.layout+'呈现行动引导'+(closing.translate?'，译为指定内容语言':'')+'「'+closing.cta.trim()+'」。不模拟平台按钮，不遮挡主体。':'',
+     !j?'首图大字不超过两行，文字直接压在实景安全区':''
+
    ].filter(Boolean).join('\n')
    const facts='\n商品资料（仅供核对，不排版）：'+g.benefit
    return g.benefit&&g.shots[j].scale!=='不出镜'&&lines.length+facts.length<=3000?lines+facts:lines
  }
  function reviewAlbums(data,groups,name,useAI,size){
+   function applyAlbum(g,out){
+     Object.assign(g,out,{title:out.title?.trim()||g.draft.title,caption:out.caption?.trim()||g.draft.caption,
+       tags:out.tags?.trim()||'',ready:true,selected:true,error:''})
+   }
    const modal=node('dialog','','topicReview albumReview'),heading=node('div','','row'),list=node('div','','draftList')
    const cancel=btn('返回调整',()=>modal.close()),footer=node('div','','draftFooter'),total=node('strong'),status=node('small'),error=node('p')
    const submit=node('button','','primary')
@@ -698,7 +800,7 @@ if(can('topics'))(function(){
        busy=true;update()
        try{
          const out=await call('prompts',{kind:'image',album:{roles:g.roles},importText:input.value})
-         Object.assign(g,out,{ready:true,selected:true,error:''})
+         applyAlbum(g,out)
          busy=false;draw()
          status.textContent='已导入描述词，请核对产品和提示词。确认后才会生成图片。'
        }catch(e){note.textContent=e.message;busy=false;update()}
@@ -733,7 +835,8 @@ if(can('topics'))(function(){
          redo.className='end';head.append(redo)
        }
        block.append(head)
-       block.append(strategy(g),node('div','本组视觉要求 · '+g.rules,'storyRules'))
+       block.append(strategy(g),node('div','本组视觉要求 · '+g.rules,'storyRules'),
+         node('div','本组创意 · '+g.creative.brief+' 末图 · '+g.close.direction+(g.close.promo?' · '+g.close.promo:''),'storyRules'))
        if(g.error)block.append(node('p',g.error))
        if(g.error||!g.ready)block.append(importer(g))
        if(g.ready||!useAI){
@@ -751,6 +854,7 @@ if(can('topics'))(function(){
            }
            cell.append(node('strong',(j+1)+' · '+role),node('div',shot.action,'frameAction'),input(shot,'subject','画面主体',60),input(shot,'shot','镜头',60),scale,label,
              input(g.headlines,j,'画面短句',120),input(g.prompts,j,'描述词',2200,true))
+           if(j===size-1)cell.append(input(g.close,'cta','末图行动短句',80))
            const preview=node('details','','framePrompt'),full=node('div')
            preview.append(node('summary','查看最终生图描述词'),full)
            const refresh=()=>{full.textContent=imagePrompt(g,j)}
@@ -760,7 +864,10 @@ if(can('topics'))(function(){
            if(hasAI)cell.append(btn('重写这一张',()=>generate([g],j)))
            grid.append(cell)
          })
-         block.append(grid,input(g,'title','发布标题',90),input(g,'caption','发布文案',3000,true),input(g,'tags','话题标签',500))
+         const duplicate=g.ready&&groups.some(x=>x!==g&&x.ready&&(x.title===g.title||g.headlines[0]&&x.headlines[0]===g.headlines[0]))
+         if(duplicate)block.append(node('small','本批有相同发布标题或首图短句，建议修改后提交。'))
+         block.append(grid,node('div','发布图集时自动带入以下内容，可直接修改。'+(g.close.promo?' 有效优惠会附在描述下方。':''),'storyRules'),
+           input(g,'title','图集发布标题',90),input(g,'caption','图集发布描述',3000,true),input(g,'tags','话题标签',500))
        }
        list.append(block)
      })
@@ -776,10 +883,10 @@ if(can('topics'))(function(){
        list.replaceChildren(strategy(g),node('small','无需再次点击。描述词生成后可预览和编辑，确认提交后才会生成图片。'))
        status.textContent='正在生成第 '+(groups.indexOf(g)+1)+' 组的'+(index==null?size+' 条描述词':'第 '+(index+1)+' 条描述词')+'…'+(targets.length>1?'（'+(targets.indexOf(g)+1)+' / '+targets.length+' 组）':'')
        try{
-         const avoid=groups.filter(x=>x.ready).map(x=>x.theme)
+         const avoid=groups.filter(x=>x.ready&&x!==g).map(x=>[x.title,x.headlines[0],x.creative.angle,x.theme].filter(Boolean).join(' · ').slice(0,240))
          const brief=g.shots.map((_,j)=>frameBrief(g,j)).join('\n')+(index==null?'':'\n保持主题和视觉设定，改写第'+(index+1)+'张。'+g.theme+' '+(g.visual||'')+' 原稿：'+g.prompts[index].slice(0,500))
          const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid:index==null?avoid:[]})
-         if(index==null)Object.assign(g,out,{ready:true,selected:true})
+         if(index==null)applyAlbum(g,out)
          else {g.prompts[index]=out.prompts[index];g.headlines[index]=out.headlines?.[index]||''}
          g.error='';done++
        }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}
@@ -789,10 +896,11 @@ if(can('topics'))(function(){
    }
    submit.onclick=async()=>{
      if(busy||!selected().length)return
+     if(selected().some(g=>offerExpired(g.close))){error.textContent='优惠已过期，请返回调整';return}
      const rows=selected().map(g=>{
        const {row,theme,roles,title,caption,tags}=g
        const prompts=g.prompts.map((_,j)=>imagePrompt(g,j))
-       return {...row,album:{theme,roles,title,caption,tags,prompts,useRefs:g.shots.map(s=>s.useRef)}}
+       return {...row,album:{theme,roles,title,caption,tags,promo:g.close.promo,until:g.close.until,prompts,useRefs:g.shots.map(s=>s.useRef)}}
      })
      if(rows.some(r=>r.album.prompts.some(v=>!v.trim()||v.length>3000))){error.textContent='请检查每张描述词，不能为空或超过 3000 字';return}
      const payload={...data,rows:rows.map(({prompt,...row})=>row)}

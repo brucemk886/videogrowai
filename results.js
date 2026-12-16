@@ -75,13 +75,13 @@ if(can('results')){
    $('url').value=photo?'':items[0].url
    showPicked(items)
    if(album){
-     $('galleryTitle').value=album.title||''
-     $('caption').value=[album.caption,album.tags].filter(Boolean).join('\n')
+     $('galleryTitle').value=(album.title||album.theme||'').slice(0,90)
+     $('caption').value=[album.caption,album.promo&&!offerExpired(album)?album.promo:'',album.tags].filter(Boolean).join('\n')
      for(const id of ['galleryTitle','caption'])$(id).dispatchEvent(new Event('input',{bubbles:true}))
    }
    $('file').value=''
    $('ai').checked=true
-   msg(photo?'已带入 '+items.length+' 张图片，第一张为首图':'已带入所选视频，请核对发布账号、文案和时间')
+   msg(album?.until&&offerExpired(album)?'优惠已过期，未附加优惠文字。请检查图片内的价格和日期后再发布。':photo?'已带入 '+items.length+' 张图片，第一张为首图':'已带入所选视频，请核对发布账号、文案和时间')
    chosen.clear()
    selection()
    location.hash='publish'

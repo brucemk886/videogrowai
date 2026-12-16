@@ -235,7 +235,7 @@ test('one planning call creates four ordered image jobs only after confirmation,
  assert.equal(out.prompts.length,4)
  assert.equal((await run('results')).total,0)
  const batch=crypto.randomUUID()
- const row={topic:'a',format:'b',style:'c',people:'d',scene:'e',key:'k',album:{...out,roles,useRefs:[false,true,true,false]}}
+ const row={topic:'a',format:'b',style:'c',people:'d',scene:'e',key:'k',album:{...out,roles,useRefs:[false,true,true,false],promo:'USD 80',until:'2032-12-31'}}
  const payload={...input,batch,rows:[row]}
  await assert.rejects(run('batch-add',{...payload,rows:[{...row,album:{...row.album,useRefs:[false]}}]}))
  await run('batch-add',payload)
@@ -245,6 +245,7 @@ test('one planning call creates four ordered image jobs only after confirmation,
  const first=await run('results',{layout:'album'})
  assert.equal(first.total,1)
  assert.equal(first.jobs.length,4)
+ for(const {album:a} of first.jobs)assert.deepEqual([a.title,a.caption,a.tags,a.promo,a.until],['Breakfast','Morning','#home','USD 80','2032-12-31'])
  assert.deepEqual(first.jobs.map(j=>j.prompt),out.prompts)
  assert.equal((await run('results',{layout:'single'})).total,0)
  assert.equal((await run('results',{}, {...user,id:'v'})).total,0)

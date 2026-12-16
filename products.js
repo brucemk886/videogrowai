@@ -1,3 +1,21 @@
+function productOfferFields(offer){
+ const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
+ const fields=node('div');fields.className='offerFields'
+ for(const [key,label,type] of [['currency','货币代码','text'],['original','商品原价','number'],['price','活动价格','number'],['discount','折扣幅度（减 %）','number'],['until','截止日期','date'],['shipping','确认包邮','checkbox']]){
+   const wrap=node('label',label),el=node('input')
+   el.type=type;el.name=key
+   if(type==='number'){el.min='0.01';el.step='0.01';el.placeholder='选填'}
+   if(key==='currency')el.maxLength=3
+   if(type==='checkbox')el.checked=offer[key]
+   else el.value=offer[key]||(key==='currency'?'USD':'')
+   el.oninput=()=>{offer[key]=type==='checkbox'?el.checked:key==='currency'?el.value.toUpperCase():el.value}
+   wrap.append(el);fields.append(wrap)
+ }
+ return fields
+}
+function offerExpired(o){
+ return !!o?.until&&new Date(o.until+'T23:59:59')<new Date()
+}
 const productLibrary=(()=>{
  const root=$('products')
  if(!can('products'))return
@@ -154,6 +172,8 @@ const productLibrary=(()=>{
            <label>商品 ID <small>选填</small><input name="sku" maxlength="64" pattern="[0-9]*" inputmode="numeric" placeholder="输入数字 ID"></label>
          </div>
          <label>核心卖点 <small>选填</small><small class="prodCounter"></small><textarea name="benefit" maxlength="350" placeholder="例如，一键榨汁，杯身可直接带走，减少清洗步骤"></textarea></label>
+         <label>商品描述 <small>选填 · 供 AI 策划参考</small><textarea name="description" maxlength="1000" placeholder="用途、规格、适用人群、使用步骤和限制。优惠单独填写，避免过期后沿用。"></textarea></label>
+         <details class="productOffer"><summary>商品优惠（选填）</summary><small>图集智能匹配会带入有效优惠。折扣填减价百分比，例如 20 表示减 20%。截止日按浏览器本地日期判断，留空长期有效。</small></details>
          ${p.id?`<div class="prodAudience"><h2>创作参考</h2><small>选填，生成图文和视频时自动带入</small></div>
          <div class="prodPair">
            <label>目标人群<input name="audience" maxlength="160" placeholder="例如，早上赶时间的上班族"></label>
@@ -168,7 +188,11 @@ const productLibrary=(()=>{
    const cancel=f.querySelector('.end')
    if(!p.id)cancel.textContent='返回产品库'
    cancel.onclick=()=>{if(p.id)editor.close();else location.replace('#products')}
-   for(const k of ['name','sku','benefit','audience','scene'])if(f.elements[k])f.elements[k].value=p[k]||''
+   for(const k of ['name','sku','benefit','description','audience','scene'])if(f.elements[k])f.elements[k].value=p[k]||''
+   const offer={currency:'USD',...p.offer},offerPanel=f.querySelector('.productOffer')
+   offerPanel.open=!!p.offer
+   offerPanel.append(productOfferFields(offer))
+   if(offerExpired(offer))offerPanel.append(make('small','已保存的优惠已过期，更新后才会自动带入。'))
    const benefit=f.elements.benefit
    benefit.oninput=()=>{f.querySelector('.prodCounter').textContent=benefit.value.length+' / 350'}
    benefit.oninput()
@@ -244,6 +268,7 @@ const productLibrary=(()=>{
    drop.ondragleave=()=>drop.classList.remove('over')
    drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');upload(Array.from(e.dataTransfer.files))}
    const finish=()=>{
+     window.dispatchEvent(new CustomEvent('product-changed',{detail:p.id}))
      try{localStorage.setItem('productsChanged',String(Date.now()))}catch{}
      if(p.id){editor.close();refresh()}
      else if(location.hash==='#products/new')location.replace('#products')
@@ -267,6 +292,12 @@ const productLibrary=(()=>{
      try{
        const values=Object.fromEntries(new FormData(f))
        delete values.file
+       for(const el of offerPanel.querySelectorAll('input')){
+         offer[el.name]=el.type==='checkbox'?el.checked:el.value.trim()
+         delete values[el.name]
+       }
+       offer.currency=offer.currency.toUpperCase()
+       values.offer=offer
        await call('-save',{...values,photos:media,id:p.id,edited:p.edited})
        finish()
      }catch(ex){error.textContent=ex.message}
@@ -338,7 +369,7 @@ const productLibrary=(()=>{
    template.value=base+'\n拍摄 9:16 竖屏短视频。开场展示人物在这个场景里的困扰，中段用近景演示产品如何解决问题，结尾展示实际使用效果。动作连贯，镜头自然。'+'\n近距离展示产品，轮廓完整，主体长边约占画面对应边的 50%–70%，场景只作背景。每款产品只出现一件，保持产品外观、颜色与标识一致。不要虚构参数、效果或价格。'
    let last=''
    const render=()=>{
-     const products=items.map(p=>p.benefit?p.name+'（'+p.benefit+'）':p.name).join('、')
+     const products=items.map(p=>[p.name,p.benefit,p.description?.slice(0,240)].filter(Boolean).join('，')).join('、')
      return template.value.replace(/\{(产品|人群|场景)\}/g,(_,key)=>({'产品':products,'人群':who.value.trim()||'有相关需求的消费者','场景':where.value.trim()||'最能体现产品卖点的日常使用场景'})[key])
    }
    const apply=()=>{

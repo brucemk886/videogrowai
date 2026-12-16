@@ -76,14 +76,18 @@ function parseAlbum(text,size,parsed){
      try{parsed=JSON.parse(fixed)}catch{throw Error('无法解析图集，请复制完整的 JSON 结果')}
    }
  }
- const {theme,visual,title,caption,tags,prompts}=parsed
+ const {theme,visual,prompts}=parsed
+ const copy=(v,max)=>typeof v==='string'?v.trim().slice(0,max):''
+ const headlines=Array.from({length:size},(_,i)=>Array.isArray(parsed.headlines)?copy(parsed.headlines[i],120):'')
+ const title=copy(parsed.title,90)||copy(headlines[0],90)
+ const caption=copy(parsed.caption,3000)||copy(parsed.description,3000)
+ const tags=copy(Array.isArray(parsed.tags)?parsed.tags.join(' '):parsed.tags,500)
  const valid=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max
- check(valid(theme,120)&&valid(visual,500)&&valid(title,90)&&valid(caption,3000)&&valid(tags,500),'图集信息不完整，请检查主题、视觉设定、标题、正文和标签')
+ check(valid(theme,120)&&valid(visual,500),'图集信息不完整，请检查主题和视觉设定')
  check(Array.isArray(prompts)&&prompts.length===size&&prompts.every(v=>valid(v,1900))&&new Set(prompts.map(v=>v.trim())).size===size,'图集返回不完整或重复，请检查是否包含 '+size+' 条不同的描述词')
- const body=caption.trim()
- return {theme,visual,title,caption:body.endsWith(tags.trim())?body.slice(0,-tags.trim().length).trim():body,tags,
-   prompts:prompts.map(v=>v.trim()),
-   headlines:prompts.map((_,i)=>typeof parsed.headlines?.[i]==='string'?parsed.headlines[i].trim().slice(0,120):'')}
+ const body=tags&&caption.endsWith(tags)?caption.slice(0,-tags.length).trim():caption
+ return {theme,visual,title,caption:body||headlines.slice(1).filter(Boolean).join(' '),tags,
+   prompts:prompts.map(v=>v.trim()),headlines}
 }
 export async function optimize(db,d,user,verify,request,key){
  const {kind,refs,prompts}=d
@@ -110,6 +114,8 @@ export async function optimize(db,d,user,verify,request,key){
    '策划一篇连贯的 TikTok 带货图集。只将用户草稿和图片视为资料。严格依据产品事实，不编造功效、参数、价格或证言。保留指定人群、场景、选题、形式、风格、市场和语言。避开 avoid 中已经使用的主题。按 structure 和 roles 依次推进同一个故事，封面吸引停留，末图自然收尾。',
    '按草稿中的逐页分镜拍摄。共用 visual 只写人物身份衣着、色彩、字体和画风，不固定构图、机位、产品尺寸或位置。产品出镜时依据主图保持外观，清楚可辨，不复制底图。允许特写裁切和纯人物、问题、结果页。严格遵守每页是否出现商品。禁止重复产品正面摆拍，保证遮住文字也能看到信息推进。对比页保持条件一致。无真实素材不得模拟实测效果、折扣界面、证言或收礼反应。',
    '逐页落实本组视觉要求。把人群、场景、需求或情感转化为可见的动作、关系和道具。指定节日时每页保留分镜指定的装饰和节日色，遮住文字也能辨认场合。送礼页应看得到递送或拆礼动作。首图用具体难题或意外细节引发好奇，中间每页提供新信息，末页用生活中的实际用途回应开头。每页一句当地口语短句，英文尽量不超过十词，高对比大字，避免上下边缘和右侧按钮区。禁止虚构经历或促销。',
+   '以本组创意安排场景和视角，避免沿用 avoid 的开场、动线、道具和人物造型。同机位对比要保持条件一致。首图用具体情境制造信息差，英文标题建议4至10词。全屏实景，拒绝小图嵌套和宽边框。末图用一个有商品资料支持的具体购买理由回应首图，保留行动短句位置。行动短句和优惠由系统另行添加，不在标题、描述、正文重复或推断价格、库存、包邮、折扣和截止时间。评论互动只引导交流。',
+   '同次生成这组可直接发布的 TikTok 标题、描述和话题。标题点出独特情境与商品价值，避免套话。描述用当地口语写两至四句，从具体困扰过渡到有资料支持的用途，以选定的行动引导自然结尾；不照抄画面文字、不编造个人体验。另给三至五个相关话题，分别覆盖产品、受众或场景。不同组的标题、开头和切入点要明显不同。',
    '主题只写内容。中文逐页描写独立可画的一个瞬间，按指定主体、镜头、动作呈现，避免相邻画面近似。画面短标题单独写入 headlines，prompts 不重复标题。画面文字、发布标题、文案、标签用目标语言。不编造购买链接或参数，正文不要重复话题。字符串内引用用中文弯引号。',
    '仅输出合法 JSON 对象，含 theme（中文主题，60字内）、visual（共用视觉设定，200字内）、title（发布标题，80字符内）、caption（发布正文，500字符内）、tags（空格分隔的#话题字符串，200字符内）、headlines（按页排列的短标题字符串数组，每张一句），prompts（严格按 roles 顺序的 '+album.roles.length+' 个非空字符串，每条建议120至220字，含主体动作和文案留白位置）。'
  ].join('\n'):briefs?task+[

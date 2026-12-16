@@ -7,6 +7,7 @@ import {protect,unprotect} from './vault.mjs'
 export function symphony(db,request,canvasOnly=true){
  db.exec(stationSchema)
  db.exec(productSchema)
+ if(!db.prepare('PRAGMA table_info(products)').all().some(c=>c.name==='marketing'))db.exec('ALTER TABLE products ADD COLUMN marketing TEXT')
  db.exec(uploadSchema)
  for(const sql of batchSchema)db.exec(sql)
  db.exec(`CREATE TABLE IF NOT EXISTS jobs(owner TEXT,account TEXT,id TEXT,entry TEXT,PRIMARY KEY(owner,account,id));

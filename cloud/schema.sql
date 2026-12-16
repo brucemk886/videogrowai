@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY,n INTEGER,expires INTEG
 
 CREATE TABLE IF NOT EXISTS account_groups(scope TEXT PRIMARY KEY, revision INTEGER NOT NULL, catalog TEXT NOT NULL);
 
-CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,sku TEXT,benefit TEXT,audience TEXT,scene TEXT,thumb TEXT,photo TEXT,edited INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,sku TEXT,benefit TEXT,audience TEXT,scene TEXT,thumb TEXT,photo TEXT,edited INTEGER NOT NULL,marketing TEXT);
 
 CREATE TABLE IF NOT EXISTS creative_queue(id TEXT PRIMARY KEY,owner TEXT,batch TEXT,kind TEXT,product TEXT,plan TEXT,state TEXT,created INTEGER,touched INTEGER,error TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS creative_state ON creative_queue(state,touched);

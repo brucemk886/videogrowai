@@ -84,11 +84,12 @@ export async function batches(db,path,d,s){
  if(kind==='movie')check(['mini','fast','standard'].includes(variant)&&Number.isInteger(duration)&&duration>=4&&duration<=15,'模型或时长无效')
  const expanded=d.rows.flatMap((row,group)=>{
    if(!row.album)return [row]
-   const {theme,title,caption,tags,roles,prompts,useRefs}=row.album
+   const {theme,title,caption,tags,roles,prompts,useRefs,promo='',until=''}=row.album
+   check(typeof promo==='string'&&promo.length<=160&&typeof until==='string'&&(!until||/^\d{4}-\d{2}-\d{2}$/.test(until)),'请检查图集优惠和截止日期')
    check(kind==='image'&&[theme,title,caption,tags].every((v,i)=>typeof v==='string'&&v.length<=[120,90,3000,500][i])&&Array.isArray(prompts)&&prompts.length>=2&&prompts.length<=5&&Array.isArray(roles)&&roles.length===prompts.length&&roles.every(v=>typeof v==='string'&&v.length<=40),'请检查图集和发布文案')
    if(useRefs!==undefined)check(Array.isArray(useRefs)&&useRefs.length===prompts.length&&useRefs.every(v=>typeof v==='boolean')&&(!useRefs.includes(true)||refs.length),'请检查逐张参考图设置')
    const id=randomUUID()
-   return prompts.map((prompt,index)=>({...row,prompt,album:{id,group:group+1,index,size:prompts.length,role:roles[index],theme,title,caption,tags,useRef:useRefs?.[index]}}))
+   return prompts.map((prompt,index)=>({...row,prompt,album:{id,group:group+1,index,size:prompts.length,role:roles[index],theme,title,caption,tags,promo,until,useRef:useRefs?.[index]}}))
  })
  const rows=expanded.map(({album,prompt,topic,format,style,key,idea='',people='',scene=''})=>{
    check([people,scene].every(x=>typeof x==='string'&&x.trim()&&x.length<=180),'请选择目标人群和使用场景')

@@ -5,6 +5,27 @@ import {batchSchema,batches,drain as runQueue} from './batch.mjs'
 const drain=(db,studio,limit)=>runQueue(db,studio,limit,false)
 import {products,productSchema} from './products.mjs'
 import {randomUUID} from 'node:crypto'
+test('library marketing survives legacy edits, validates prices and can be cleared',async t=>{
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ db.exec(productSchema)
+ const call=(op,d={})=>products(db,'/studio/product'+op,d,{role:'user'})
+ const photo='data:image/jpeg;base64,/9j/AA=='
+ const offer={currency:'USD',original:'100',price:'80',discount:'20',until:'2032-12-25',shipping:true}
+ const data={name:'Cup',description:'Stainless steel',offer,photo,thumb:photo}
+ await assert.rejects(call('-save',{...data,offer:{...offer,discount:'50'}}),/折扣与价格/)
+ await assert.rejects(call('-save',{...data,offer:{...offer,until:'2032-02-31'}}),/截止日期/)
+ await call('-save',data)
+ const read=async()=>(await call('s')).items[0]
+ const p=await read()
+ assert.equal(p.description,data.description)
+ assert.deepEqual(p.offer,offer)
+ await call('-save',{name:'Cup 2',id:p.id,edited:p.edited})
+ const updated=await read()
+ assert.deepEqual(updated.offer,offer)
+ await call('-save',{...updated,description:'',offer:{}})
+ assert.equal((await read()).offer,undefined)
+})
 test('batch ownership, idempotency, controls, concurrency, reconciliation and revoked permissions',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())

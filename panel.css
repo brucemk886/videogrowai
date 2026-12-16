@@ -572,6 +572,16 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .storyOptions select{width:200px;margin-left:10px}
 .storyOptions>label{display:inline-flex;align-items:center;margin:6px 18px 6px 0}
 .storyOptions>small{display:block}
+.conversionPanel,.offerFields{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
+.conversionPanel{padding:14px 0 0;border-top:1px solid var(--line)}
+.conversionPanel>small,.conversionPanel .offerFields{grid-column:1/-1;margin:0}
+.productOffer{margin:14px 0;font-size:14px}
+.productOffer summary{font-weight:600;cursor:pointer;color:var(--accent);margin-bottom:8px}
+.prodFields textarea[name=description],.prodFields textarea[name=benefit]{min-height:86px;height:92px}
+.offerFields{grid-template-columns:repeat(3,minmax(0,1fr));background:#f6f7fc;border-radius:10px;padding:12px}
+.conversionPanel label,.prodFields .offerFields label{min-width:0;display:grid;gap:6px;font-size:13px;margin:0}
+.offerFields input:not([type=checkbox]),.conversionPanel select{min-width:0;width:100%;padding:8px}
+.offerFields input[type=checkbox]{width:18px;height:18px;align-self:center}
 .storyRules{margin:10px 0;padding:10px 14px;background:#f1f6ff;border-radius:10px;color:#355480;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
 .framePrompt{margin:10px 0;overflow-wrap:anywhere;font-size:13px;line-height:1.6}
 .framePrompt summary{cursor:pointer;color:var(--accent)}

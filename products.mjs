@@ -1,15 +1,30 @@
 import {randomUUID} from 'node:crypto'
 import {permit} from './permissions.mjs'
-export const productSchema="CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,sku TEXT,benefit TEXT,audience TEXT,scene TEXT,thumb TEXT,photo TEXT,edited INTEGER NOT NULL)"
+export const productSchema="CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,sku TEXT,benefit TEXT,audience TEXT,scene TEXT,thumb TEXT,photo TEXT,edited INTEGER NOT NULL,marketing TEXT)"
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
+function marketing(d){
+ const description=String(d.description??'').trim()
+ check(description.length<=1000,'商品描述最多 1000 字')
+ const o=d.offer||{}
+ const [currency,original,price,discount,until]=['currency','original','price','discount','until'].map(k=>String(o[k]??'').trim())
+ const shipping=o.shipping===true
+ if(!original&&!price&&!discount&&!until&&!shipping)return JSON.stringify({description})
+ check(/^[A-Z]{3}$/.test(currency),'请填写三位大写货币代码')
+ check([original,price,discount].every(n=>!n||(/^\d{1,10}(\.\d{1,2})?$/.test(n)&&+n>0))&&+discount<100,'请检查价格和折扣，减价幅度须小于 100%')
+ check(!original||price&&+price<+original,'活动价格须低于原价')
+ check(!original||!discount||Math.abs(+original*(1-discount/100)-price)<=0.011,'折扣与价格不符')
+ check(!until||(/^\d{4}-\d{2}-\d{2}$/.test(until)&&Number.isFinite(Date.parse(until))&&new Date(until).toISOString().startsWith(until)),'请检查截止日期')
+ check(price||discount||shipping,'请填写活动价格、折扣或包邮信息')
+ return JSON.stringify({description,offer:{currency,original,price,discount,until,shipping}})
+}
 export async function products(db,path,d,user){
  permit(user&&!user.reset&&['admin','user'].includes(user.role))
  if(path==='/studio/products'){
    const q=String(d.search||'').trim().slice(0,100)
    const page=Number(d.page||1)
    check(Number.isSafeInteger(page)&&page>=1&&page<100000,'页码无效')
-   const rows=await db.prepare("SELECT id,name,sku,benefit,audience,scene,thumb,edited,CASE WHEN substr(photo,1,1)='[' THEN json_array_length(photo) WHEN photo IS NOT NULL AND photo<>'' THEN 1 ELSE 0 END AS photoCount FROM products WHERE instr(lower(name||' '||sku||' '||benefit||' '||audience||' '||scene),lower(?))>0 ORDER BY edited DESC,id LIMIT 25 OFFSET ?").all(q,(page-1)*24)
-   return {items:rows.slice(0,24),more:rows.length>24}
+   const rows=await db.prepare("SELECT id,name,sku,benefit,audience,scene,thumb,edited,marketing,CASE WHEN substr(photo,1,1)='[' THEN json_array_length(photo) WHEN photo IS NOT NULL AND photo<>'' THEN 1 ELSE 0 END AS photoCount FROM products WHERE instr(lower(name||' '||sku||' '||benefit||' '||audience||' '||scene),lower(?))>0 ORDER BY edited DESC,id LIMIT 25 OFFSET ?").all(q,(page-1)*24)
+   return {items:rows.slice(0,24).map(({marketing,...row})=>({...row,...JSON.parse(marketing||'{}')})),more:rows.length>24}
  }
  if(path==='/studio/product-photo'){
    const row=await db.prepare('SELECT photo,thumb FROM products WHERE id=? AND edited=?').get(d.id,d.edited)
@@ -47,9 +62,10 @@ export async function products(db,path,d,user){
      check(photo.length<=1900000,'图片总大小超限，请压缩后重试')
    }
    const now=Math.max(Date.now(),Number(d.edited||0)+1)
-   if(!d.id)out=await db.prepare('INSERT INTO products VALUES(?,?,?,?,?,?,?,?,?)').run(id,...fields,thumb,photo,now)
+   const info=d.description===undefined&&d.offer===undefined?null:marketing(d)
+   if(!d.id)out=await db.prepare('INSERT INTO products(id,name,sku,benefit,audience,scene,thumb,photo,edited,marketing) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,...fields,thumb,photo,now,info)
    else{
-     out=await db.prepare('UPDATE products SET name=?,sku=?,benefit=?,audience=?,scene=?,edited=?'+(keep?'':',thumb=?,photo=?')+' WHERE id=? AND edited=?').run(...fields,now,...(keep?[]:[thumb,photo]),id,d.edited)
+     out=await db.prepare('UPDATE products SET name=?,sku=?,benefit=?,audience=?,scene=?,edited=?,marketing=coalesce(?,marketing)'+(keep?'':',thumb=?,photo=?')+' WHERE id=? AND edited=?').run(...fields,now,info,...(keep?[]:[thumb,photo]),id,d.edited)
    }
  }
  check((out.meta?.changes??out.changes)===1,'产品已变更，请刷新后再试')
