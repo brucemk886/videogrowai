@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto'
+import {refreshReferences} from './canvas-queue.mjs'
 import {allowed,permit} from './permissions.mjs'
 export const batchSchema=[
  "CREATE TABLE IF NOT EXISTS creative_tags(owner TEXT,product TEXT,config TEXT NOT NULL,PRIMARY KEY(owner,product))",
@@ -61,6 +62,11 @@ export async function batches(db,path,d,s){
    check(Object.hasOwn(options,d.action),'操作无效')
    const [from,to]=options[d.action]
    if(d.action==='retry'){
+     const failed=await stmt("SELECT plan,product FROM creative_queue WHERE "+scope+" AND id=? AND state='failed'").get(...params,d.id)
+     if(failed){
+       const plan=JSON.parse(failed.plan)
+       if(plan.origin)check(!await refreshReferences(db,plan,failed.product),'产品资料已更新，请到生成结果中重新生成并确认当前参考图')
+     }
      const updated=await stmt("UPDATE creative_queue SET id=?,state='queued',error='',touched=? WHERE "+scope+" AND id=? AND state='failed' AND "+`(
        json_extract(plan,'$.origin') IS NULL OR NOT EXISTS(
          SELECT 1 FROM creative_queue newer WHERE newer.owner=creative_queue.owner

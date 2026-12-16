@@ -484,12 +484,16 @@ test('regeneration only accepts finished owned images, replacing one slot after 
  t.after(()=>db.close())
  const run=service(db,()=>{throw Error('unexpected network')})
  db.exec(`CREATE TABLE users(id TEXT,name TEXT,role TEXT,enabled INT);
+ INSERT INTO products(id,name,edited,photo) VALUES('p','cup',3,'[{"photo":"a"},{"photo":"b"}]');
  INSERT INTO studio_profiles(owner,accountId,version,web) VALUES('a','canvas','v',1)`)
  const admin={id:'a',role:'admin'}
  const call=(path,d)=>run('/studio/'+path,d,admin,async()=>{})
  const load=()=>call('results',{publication:'all'})
  const redo=(id,extra={})=>call('regenerate',{kind:'image',id,index:0,...extra})
- const finish=id=>db.prepare(`INSERT INTO studio_jobs SELECT id,owner,kind,'v','',json_extract(plan,'$.prompt'),created,'completed','["https://cdn/new"]','[]' FROM creative_queue WHERE id=?`).run(id)
+ const finish=id=>{
+   db.prepare("UPDATE creative_queue SET state='completed' WHERE id=?").run(id)
+   db.prepare(`INSERT INTO studio_jobs SELECT id,owner,kind,'v','',json_extract(plan,'$.prompt'),created,'completed','["https://cdn/new"]','[]' FROM creative_queue WHERE id=?`).run(id)
+ }
  const plan=id=>JSON.parse(db.prepare('SELECT plan FROM creative_queue WHERE id=?').get(id).plan)
  for(let index=0;index<4;index++){
    const p={name:'cup',refs:[1],edited:3,prompt:'photo '+index,album:{id:'set',index,size:4,title:'Title'},claim:'old',station:'v'}
@@ -528,4 +532,17 @@ test('regeneration only accepts finished owned images, replacing one slot after 
  const last=(await load()).jobs
  assert.ok(!last.some(j=>j.id===single.id))
  assert.equal(last.find(j=>j.id===newer.id).prompt,'revision')
+ db.exec("UPDATE products SET edited=4 WHERE id='p'")
+ const request={...edit,checkRefs:true}
+ const preview=await redo('i2',request)
+ assert.deepEqual(preview,{queued:false,changed:{versions:[4],count:1}})
+ assert.equal((await load()).canvasPending,false)
+ db.exec("UPDATE products SET edited=5 WHERE id='p'")
+ assert.equal((await redo('i2',{...request,versions:[4]})).queued,false)
+ const updated=await redo('i2',{...request,versions:[5]})
+ assert.equal(plan(updated.id).edited,5)
+ assert.equal(plan('i2').edited,3)
+ assert.deepEqual(plan(updated.id).refs,[1])
+ db.exec("UPDATE products SET photo='one',edited=6 WHERE id='p'")
+ await assert.rejects(redo('i3',request),/不完整/)
 })

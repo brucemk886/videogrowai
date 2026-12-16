@@ -24,6 +24,25 @@ async function reference(request,href){
  check(size,'参考图为空')
  return 'data:'+type+';base64,'+Buffer.concat(blocks).toString('base64')
 }
+// A product save advances edited even when only the title changed.
+// Resolve the same photo positions, and pin the confirmed version for dispatch.
+export async function refreshReferences(db,plan,product){
+ const sources=plan.single?(plan.productRefs??[]).map(ref=>({ref,id:ref.id,indices:[0]})):
+   plan.refs?.length?[{ref:plan,id:product,indices:plan.refs}]:[]
+ const versions=[]
+ let changed=false,count=0
+ for(const {ref,id,indices} of sources){
+   const row=await db.prepare(`SELECT edited,CASE WHEN substr(photo,1,1)='[' THEN json_array_length(photo)
+     WHEN length(photo)>0 THEN 1 ELSE 0 END AS n FROM products WHERE id=?`).get(id)
+   check(row,'原产品已删除，无法使用原参考图')
+   check(indices.every(i=>Number.isInteger(i)&&i>=0&&i<row.n),'产品参考图不完整，请先在产品库补齐原位置的图片')
+   if(row.edited!==ref.edited)changed=true
+   ref.edited=row.edited
+   versions.push(row.edited)
+   count+=indices.length
+ }
+ return changed?{versions,count}:null
+}
 export async function regenerateImage(db,d,user){
  permit(allowed(user,'image'))
  const row=await db.prepare(`SELECT j.prompt,j.urls,j.created,q.plan,q.product,q.batch FROM studio_jobs j
@@ -43,6 +62,11 @@ export async function regenerateImage(db,d,user){
  plan.resultRoot??=d.id
  plan.refs??=[]
  if(plan.album)check(plan.album.id===d.albumId&&d.index===0,'图集已变化，请刷新')
+ const changed=await refreshReferences(db,plan,row.product)
+ if(changed&&JSON.stringify(changed.versions)!==JSON.stringify(d.versions)){
+   check(d.checkRefs===true,'产品资料已更新，请刷新页面后重新生成')
+   return {queued:false,changed}
+ }
  const id=randomUUID(),now=Date.now()
  const inserted=await db.prepare(`INSERT INTO creative_queue(id,owner,batch,kind,product,plan,state,created,touched)
  SELECT ?,?,?,'image',?,?,'queued',?,? WHERE NOT EXISTS(

@@ -127,10 +127,11 @@ if(can('results')){
    preview.src=j.urls[index];preview.alt='原图';preview.referrerPolicy='no-referrer'
    label.className='row';label.htmlFor=field.id='regenPrompt';label.append(count)
    field.value=j.prompt||'';field.maxLength=3000
+   let versions
    field.oninput=()=>{
      count.textContent=field.value.length+' / 3000'
      submit.disabled=!field.value.trim()||field.value.length>3000
-     error.textContent=''
+     if(!versions)error.textContent=''
    }
    field.oninput()
    cancel.onclick=()=>editor.close()
@@ -140,12 +141,21 @@ if(can('results')){
      cancel.disabled=submit.disabled=field.disabled=true
      submit.textContent='提交中…'
      try{
-       await api('studio/regenerate',{kind:'image',id:j.id,index,albumId:j.album?.id,prompt:field.value===j.prompt?undefined:field.value})
+       const result=await api('studio/regenerate',{kind:'image',id:j.id,index,albumId:j.album?.id,prompt:field.value===j.prompt?undefined:field.value,checkRefs:true,versions})
+       if(result.changed){
+         versions=result.changed.versions
+         error.textContent='产品资料已更新。将按原位置使用产品库当前的 '+result.changed.count+' 张参考图，请确认。'
+         cancel.disabled=submit.disabled=field.disabled=false
+         submit.textContent='确认使用当前图片并生成'
+         return
+       }
+       if(!result.queued)throw Error('未能确认提交状态，请刷新结果')
        chosen.delete(j.id+':'+index)
        editor.close()
        selection()
        await load(current)
      }catch(e){
+       versions=undefined
        error.textContent=e.message
        cancel.disabled=submit.disabled=field.disabled=false
        submit.textContent='重新生成'

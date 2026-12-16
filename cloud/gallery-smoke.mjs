@@ -33,7 +33,7 @@ try{
  const testEditor=async (selector,change)=>page.evaluate(async(selector,change)=>{
    const original=api
    let request
-   api=async(path,d)=>{if(path==='studio/regenerate'){request=d;return {queued:true}}return original(path,d)}
+   api=async(path,d)=>{if(path==='studio/regenerate'){request=d;if(change&&!d.versions)return {queued:false,changed:{count:4,versions:[123]}};return {queued:true}}return original(path,d)}
    const open=()=>document.querySelector(selector).click()
    open()
    const dialog=document.querySelector('.regenEditor')
@@ -44,6 +44,11 @@ try{
    open()
    if(change)dialog.querySelector('textarea').value='edited'
    await dialog.querySelector('.primary').onclick()
+   if(change){
+     if(!dialog.open||!dialog.textContent.includes('4 张参考图'))throw Error('missing reference confirmation')
+     await dialog.querySelector('.primary').onclick()
+     if(request.versions[0]!==123||dialog.open)throw Error('reference confirmation failed')
+   }
    api=original
    if(!request||request.prompt!==(change?'edited':undefined)||!!request.albumId!==change)throw Error('wrong image request')
  },selector,change)
