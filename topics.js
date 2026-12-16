@@ -31,7 +31,8 @@ if(can('topics'))(function(){
  <section class="topicConfig"><div class="row"><h2>批量生成</h2><a class="end" href="#queue">查看队列 →</a></div>
  <div class="row topicKinds"></div>
  <label>目标市场<input name="market" value="美国" list="markets"></label><datalist id="markets"><option>美国</option><option>英国</option><option>法国</option><option>德国</option><option>日本</option><option>墨西哥</option><option>东南亚</option></datalist>
- <label>内容语言<input name="lang" value="英语" list="languages"></label><datalist id="languages"><option>英语</option><option>中文</option><option>西班牙语</option><option>日语</option><option>德语</option><option>法语</option></datalist>
+ <label>内容语言<select name="lang"><option>英语</option><option>西班牙语</option><option>中文</option><option>日语</option><option>德语</option><option>法语</option><option value="">自定义语言</option></select></label>
+ <label hidden>自定义语言<input name="customLang" placeholder="请输入内容语言"></label>
  <div class="topicMovie"><label>视频模型<select name="variant"><option value="mini">Seedance 2.0 Mini</option><option value="fast">Seedance 2.0 Fast</option><option value="standard">Seedance 2.0</option></select></label><label>视频时长<select name="duration">${Array.from({length:12},(_,i)=>'<option value="'+(i+4)+'" '+(i===1?'selected':'')+'>'+(i+4)+' 秒</option>').join('')}</select></label></div>
  <div class="topicImage">
  <label>创作模式<select name="layout"><option value="album">图集</option><option value="single">单图</option></select></label>
@@ -100,7 +101,7 @@ if(can('topics'))(function(){
    ['日语',['商品を見る','ギフトを見る','特典を見る']]
  ])
  function ending(gift){
-   const lang=field('lang').value.trim(),copy=actionCopy.get(lang)||actionCopy.get('英语')
+   const lang=contentLanguage(),copy=actionCopy.get(lang)||actionCopy.get('英语')
    const offer=product?.offer
    const promo=offer?.discount&&!offerExpired(offer)?'-'+offer.discount+'%':''
    const direction=gift?'用收礼人的日常需要说明选礼理由':'明确一个购买理由'
@@ -108,7 +109,7 @@ if(can('topics'))(function(){
      direction:direction+(promo?'，突出商品折扣，引导查看优惠':'，引导查看商品'),layout:'与标题同字体的独立纯文字行，字号约为标题的七成，不加按钮或底框，'}
  }
  function draftCopy(gift,name,close){
-   const lang=field('lang').value.trim()
+   const lang=contentLanguage()
    const samples=new Map([
      ['英语',['A gift for their everyday routine','A closer look','What makes it useful? Swipe through to see it in context.']],
      ['中文',['一份日常用得上的礼物','看看实际用法','它能在日常生活中帮上什么忙？往后滑，看看具体场景。']],
@@ -156,7 +157,7 @@ if(can('topics'))(function(){
    const decor=occasions.get(event)
    const mode=presentation||['TikTok 原生 UGC','专业测评型','爆款文字钩子',decor&&event!=='日常惊喜'?'节日营销型':'情绪故事型'][blueprints.indexOf(t)]
    const rules=[
-     (field('market').value.trim()||'目标市场')+'本地生活环境，画面文案用'+(field('lang').value.trim()||'当地语言'),
+     (field('market').value.trim()||'目标市场')+'本地生活环境，画面短句、发布标题、描述和话题标签统一使用'+(contentLanguage()||'当地语言'),
      style,mode+'。'+presentations.get(mode),
      ...chosen.map(([label,value])=>label+'为'+value),
      gift&&values[0]==='父母'?'用成年子女与父母的递接动作交代关系':'',
@@ -597,6 +598,12 @@ if(can('topics'))(function(){
    const b=btn(k==='image'?'图文':'视频',()=>{kind=k;render()})
    b.value=k;q('.topicKinds').append(b)
  }
+ const contentLanguage=()=>field('lang').value||field('customLang').value.trim()
+ field('lang').onchange=()=>{
+   const custom=field('customLang')
+   custom.parentElement.hidden=!!field('lang').value
+   if(!custom.parentElement.hidden)custom.focus()
+ }
  q('.topicConfig').oninput=summary
  field('mode').onchange=()=>{if(field('mode').value!=='all'&&!(+field('count').value>=1&&+field('count').value<=30))field('count').value=4;summary()}
  function shuffle(a){
@@ -604,6 +611,7 @@ if(can('topics'))(function(){
    return a
  }
  async function plan(useAI){
+   if(!contentLanguage())throw Error('请填写自定义语言')
    const p=product,n=+field('count').value,mode=field('mode').value,variant=field('variant').value,duration=+field('duration').value
    const refs=Array.from({length:refLimit()},(_,i)=>i)
    if(!p)throw Error('请先选择产品')
@@ -684,7 +692,7 @@ if(can('topics'))(function(){
      const prompt=[kind==='image'?'制作一张 9:16 竖版带货图文，突出一个视觉焦点，标题简洁。':'制作 '+duration+' 秒 9:16 竖版带货短视频，动作连贯，结尾展示产品使用效果。',
        '产品：'+p.name+'。产品档案：'+productBriefText(p),
        '目标人群：'+(people||'根据产品选择一个具体的目标群体')+'。场景：'+(scene||'选择一个真实使用场景'),
-       '市场：'+field('market').value+'。画面文案和语音使用'+field('lang').value,
+       '市场：'+field('market').value+'。画面文案和语音使用'+contentLanguage(),
        '选题：'+brief(a),'呈现：'+brief(b),'风格：'+brief(c),
        '产品近景优先：只展示一件主体，产品在近处清晰对焦，长边约占画面对应边的 50%–70%，轮廓完整、正面明亮。场景仅作背景，手和文字避开关键结构。'+(kind==='movie'?'多张参考图是同一件产品的不同角度。首帧即看清产品，保持同一件产品连续出镜。':''),
        '创意任务：'+story(index),
@@ -715,7 +723,7 @@ if(can('topics'))(function(){
      const shots=frames.map((frame,j)=>{
        const [role,subject,shot,action,useRef]=frame
        const stage=size===4?[0,1,3,4][j]:role==='赠送与拆礼'?3:Math.max(0,t.frames.findIndex(f=>f[0]===role))
-       const beat=j===0?t.opening+'遮住文字也能一眼看懂。禁止纯环境、装饰或合影。英文标题3至7词，最多两行。'
+       const beat=j===0?t.opening+'遮住文字也能一眼看懂。禁止纯环境、装饰或合影。目标语言标题简短，英语或西班牙语用3至7词，最多两行。'
          :j===size-1?t.closing+(t===blueprints[1]?'':'延续色调和环境，改变景别与焦点，避免重复首图。')+'商品外观清晰，搭配使用动作或成果，只强调一个有依据的购买理由。'+close.direction
          :'只传达一个新信息点'
        return {subject,shot:j===0&&t!==blueprints[1]?creative.camera:shot,action:[action,beat,cue(stage)].filter(Boolean).join('。'),useRef,
