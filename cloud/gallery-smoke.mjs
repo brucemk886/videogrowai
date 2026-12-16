@@ -182,6 +182,12 @@ try{
  const first=await page.evaluate(()=>{
    const slots=()=>[...document.querySelectorAll('#albumSlots time')].map(t=>t.textContent)
    if($('albumDaily')||slots().length!==7||slots().some(v=>!v.includes(':')))throw Error('initial schedule')
+   for(const id of ['publishAccount','productId','choosePublishProduct']){
+     const field=$(id)
+     if(!$('albumShared').contains(field)||field.getBoundingClientRect().bottom>$('albumStart').getBoundingClientRect().top)throw Error('misplaced '+id)
+   }
+   selectedTarget=targetsList[2]
+   bindPublishProduct({sku:'456',name:'new product',titles:['First','Second']})
    $('albumStart').value='2035-05-10T23:45'
    $('albumGap').value=20
    $('albumGap').dispatchEvent(new Event('input'))
@@ -201,7 +207,7 @@ try{
    if($('albumVolume').disabled||$('albumVolume').value!=='80')throw Error('missing volume')
    $('albumVolume').value='35'
    $('albumSlots').children[1].click()
-   if($('productTitle').value!=='Second'||$('productId').value!=='123')throw Error('title binding')
+   if($('productTitle').value!=='Second'||$('productId').value!=='456')throw Error('title binding')
    $('productTitle').value='Manual'
    $('albumSlots').children[2].click()
    $('albumSlots').children[1].click()
@@ -217,12 +223,14 @@ try{
    assert.equal(task.videoId,'https://www.tiktok.com/@demo/video/123456789?test=1')
    assert.equal(task.sameVideoVolume,35)
    assert.equal(task.videoDesc,k?'Text '+i+'\n#tag':'edited first')
-   assert.equal(task.productId,'123')
+   assert.equal(task.productId,'456')
+   assert.equal(task.handle,'a3')
    assert.equal(task.productTitle,k===1?'Manual':k%2?'Second':'First')
    assert.equal(task.scheduleAt,first+1800*k)
    assert.deepEqual(task.sources.map(v=>v.id),[0,1,2,3].map(n=>'job'+i+'-'+n))
  }
  assert.equal(await page.evaluate(()=>$('submitBtn').disabled&&$('msg').textContent.includes('6 / 7')),true)
+ assert.equal(await page.evaluate(()=>{resetPicked();return $('singleDestination').contains($('publishAccount'))&&$('singleDestination').contains($('productId'))}),true)
  assert.deepEqual(errors,[])
  console.log('gallery UI passed, 20 images, 4 posts, 4 accounts, overrides, direct photo navigation and reorder')
 }finally{await browser.close()}

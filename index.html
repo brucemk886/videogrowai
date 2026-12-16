@@ -48,6 +48,8 @@
 <form id="editor"><section>
 <div class="row"><h2 id="materialHeading">视频素材</h2><button type="button" id="switchVideo" class="end" hidden>切换到视频</button><button type="button" class="end green" id="mode">使用链接</button></div>
 <div id="albumSchedule" hidden>
+<div class="row"><strong>全部图集通用设置</strong><small>切换图集时保持一致</small></div>
+<div id="albumShared"></div>
 <div class="scheduleFields">
 <label>起始时间<input id="albumStart" disabled type="datetime-local"></label>
 <label>间隔（分钟）<input id="albumGap" disabled type="number" min="1" step="1" value="30"></label>
@@ -56,7 +58,7 @@
 </div>
 <div class="scheduleHeader"><small id="albumZone" role="status"></small><strong>预计发布时间</strong></div>
 <div id="albumSlots"></div>
-<small>按勾选顺序排期。点选一行可编辑该组图片和文案。账号、商品和同款设置对整批生效。</small>
+<small>按勾选顺序排期。点选一行可单独编辑该组图片、标题和文案。</small>
 </div>
 <div id="pickedPreview" hidden><div class="row"><strong id="pickedLabel"></strong><button class="end" type="button" id="replacePicked">更换素材</button></div><div id="pickedStrip"></div></div>
 <label class="drop" id="drop"><strong>⇧</strong><div id="filename">点击选择或拖入视频</div><small>MP4 · 最大 500 MB</small><input type="file" hidden id="file" accept=".mp4"></label>
@@ -67,6 +69,9 @@
 </div>
 <label for="caption"><strong id="descLabel">视频文案</strong> <span style="float:right" id="count">0 / 4000</span></label>
 <textarea maxlength="4000" id="caption" placeholder="写下视频描述，添加 #话题"></textarea>
+<div id="singleDestination">
+<div id="publishDestination">
+<div>
 <label for="publishAccount">TikTok 发布账号</label>
 <div class="row">
 <div id="publishPicker">
@@ -78,13 +83,18 @@
 </div>
 </div><button type="button" id="reload">刷新</button></div>
 <small id="publishHint"></small>
-<label for="productId">商品ID或商品标题 <span>（选填）</span></label>
+</div>
+<div>
+<label for="productId">发布商品 <span>（选填）</span></label>
 <div class="row productBinding">
 <input id="productId" type="text" maxlength="200" placeholder="从产品库选择，或手动填写商品 ID 或标题">
 <button type="button" id="choosePublishProduct" aria-expanded="false" aria-controls="publishProducts">选择商品</button>
 </div>
 <small id="publishProductHint" role="status"></small>
+</div>
 <div id="publishProducts" hidden></div>
+</div>
+</div>
 <label for="productTitle">视频内商品标题 <span>（选填）</span></label>
 <div class="row productBinding"><input id="productTitle" type="text" maxlength="200" placeholder="请添加商品展示标题">
 <select id="productTitleOptions" aria-label="切换产品标题" hidden></select></div><small id="titleBindingHint"></small>

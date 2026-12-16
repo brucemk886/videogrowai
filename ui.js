@@ -305,7 +305,8 @@ function showPhotos(index=0){
 function resetPicked(){
  if(albumSchedule){
    albumSchedule=null
-  bindPublishProduct(null)
+   $('singleDestination').append($('publishDestination'))
+   bindPublishProduct(null)
    $('albumSchedule').hidden=true
    $('albumSlots').replaceChildren()
    $('timeRow').hidden=$('timeLabel').hidden=false

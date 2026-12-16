@@ -609,6 +609,13 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .albumGrid{align-items:start;gap:12px}
 
 #albumSchedule{margin-top:14px}
+#albumShared #publishDestination{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin:10px 0}
+#albumShared label{margin:0 0 6px}
+#albumShared #publishProducts{grid-column:1/-1}
+#albumShared #productId::placeholder{font-size:12px}
+#albumShared .row{gap:6px}
+#albumShared #publishHint:empty{display:none}
+#albumSchedule .scheduleHeader{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
 .scheduleHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
 .scheduleHeader strong{white-space:nowrap}
 #albumZone.invalid{color:#b43825}

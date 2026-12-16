@@ -395,6 +395,7 @@ function openAlbumSchedule(groups){
  $('ai').checked=true
  $('timeRow').hidden=$('timeLabel').hidden=true
  $('albumSchedule').hidden=false
+ $('albumShared').append($('publishDestination'))
  const start=new Date(Math.ceil(Date.now()/60000)*60000+10*60000)
  $('albumStart').value=new Date(+start-start.getTimezoneOffset()*60000).toISOString().slice(0,16)
  $('albumGap').value=30
