@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {productSchema} from './products.mjs'
 import {studioService} from './studio-service.mjs'
 const nativeUrl='https://api.kie.ai/gemini/v1/models/gemini-4-neon:streamGenerateContent'
-const compatibleUrl='https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions'
+const claudeUrl='https://api.kie.ai/claude/v1/messages'
 const stream=(...events)=>new Response(events.map(v=>'data: '+JSON.stringify(v)+'\r\n\r\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}})
 const fragment=(text,thought=false)=>({candidates:[{content:{parts:[{text,thought}]}}]})
 test('Neon uses authorized product photos and returns only complete batches',async t=>{
@@ -68,10 +68,10 @@ test('Neon uses authorized product photos and returns only complete batches',asy
    [new Response('bad gateway',{status:502}),/网络异常/]
  ]){
    const fail=studioService(db,async()=>response,{},'mock')
-   await assert.rejects(fail('/studio/batch-prompts',payload,user,async()=>{}),pattern)
+   await assert.rejects(fail('/studio/batch-prompts',{...payload,retry:false},user,async()=>{}),pattern)
  }
 })
-test('retry primary once then switch once to Claude, never retry ambiguous charges',async t=>{
+test('switch directly from native Neon to Claude on failure, stop on partial or billed responses',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
@@ -87,45 +87,43 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
    return {bodies,urls,result}
  }
  const failure=()=>Response.json({code:500,msg:'Network error, please try again later.'})
- const cases=await Promise.all([
-   run(i=>i===1?Response.json({code:500,msg:'internal error, please try again later.'}):Response.json({choices:[{message:{content:'{"prompts":["ok"]}'}}]})),
-   run(()=>Response.json({error:{message:'Network error'}},{status:500})),
-   run(i=>i===1?stream({error:{code:500,message:'Internal error'}}):i===2?Response.json({code:500,msg:'Internal error'}):Response.json({content:[{type:'thinking',thinking:'ignore'},{type:'text',text:JSON.stringify({
-     theme:'早餐',visual:'厨房',title:'Breakfast',caption:'Morning',tags:'#home',prompts:['a','b','c','d']
-   })}],stop_reason:'end_turn'}),{album:{structure:'反常识',roles:['封面','反转','验证','收尾']},briefs:['test']}),
-   run(i=>i===2?Response.json({code:500,credits_consumed:2,msg:'Network error'}):failure())
- ])
- const [ok,err,album,billed]=await Promise.allSettled(cases.map(v=>v.result))
- assert.deepEqual(ok.value.prompts,['ok'])
- assert.match(err.reason.message,/已尝试重新生成/)
- assert.equal(album.value.prompts.length,4)
- assert.equal(album.value.title,'Breakfast')
- assert.equal(billed.status,'rejected')
- assert.deepEqual(cases.map(v=>v.bodies.length),[2,3,3,2])
- for(const {bodies,urls} of cases){
-   if(bodies.length===3){
-     assert.equal(urls[2],'https://api.kie.ai/claude/v1/messages')
-     const payload=JSON.parse(bodies[2]),primary=JSON.parse(bodies[0])
-     assert.equal(payload.model,'claude-sonnet-5-5')
-     assert.equal(payload.system,primary.systemInstruction.parts[0].text)
-     assert.deepEqual(payload.messages[0].content[0].source,{type:'base64',media_type:'image/jpeg',data:'/9j/AA=='})
-     assert.equal(payload.messages[0].content[1].text,primary.contents[0].parts[1].text)
-   }
-   assert.deepEqual(urls.slice(0,2),[nativeUrl,compatibleUrl])
-   const native=JSON.parse(bodies[0]),compat=JSON.parse(bodies[1])
-   assert.equal(compat.messages[0].content,native.systemInstruction.parts[0].text)
-   assert.equal(compat.messages[1].content[0].image_url.url,'data:image/jpeg;base64,/9j/AA==')
-   assert.equal(compat.messages[1].content[1].text,native.contents[0].parts[1].text)
-   assert.equal(compat.max_tokens,native.generationConfig.maxOutputTokens)
+ const album={theme:'早餐',visual:'厨房',title:'Breakfast',caption:'Morning',tags:'#home',prompts:['a','b','c','d']}
+ const opts={album:{structure:'反常识',roles:['封面','反转','验证','收尾']},briefs:['test']}
+ for(const first of [
+   failure,()=>stream({error:{code:500,message:'Internal error'}}),
+   ()=>Response.json({code:500,msg:'Unknown error'}),
+   ()=>Response.json({error:{message:'quota'}},{status:429}),
+   ()=>Response.json({state:'failed',credits_consumed:'0.00'}),
+   ()=>Response.json({error:{code:504},credits_consumed:0}),
+   ()=>{throw Error('connection refused',{cause:{code:'ECONNREFUSED'}})},
+   ()=>new Response('bad gateway',{status:502}),
+   ()=>new Response('data: [DONE]\n\n')
+ ]){
+   const {urls,bodies,result}=await run(i=>i===1?first():Response.json({content:[
+     {type:'thinking',thinking:'ignore'},{type:'text',text:JSON.stringify(album)}
+   ],stop_reason:'end_turn'}),opts)
+   assert.equal((await result).title,'Breakfast')
+   assert.deepEqual(urls,[nativeUrl,claudeUrl])
+   const [primary,payload]=bodies.map(b=>JSON.parse(b))
+   assert.equal(payload.model,'claude-sonnet-5-5')
+   assert.equal(payload.system,primary.systemInstruction.parts[0].text)
+   assert.deepEqual(payload.messages[0].content[0].source,{type:'base64',media_type:'image/jpeg',data:'/9j/AA=='})
+   assert.equal(payload.messages[0].content[1].text,primary.contents[0].parts[1].text)
+   assert.equal(payload.max_tokens,primary.generationConfig.maxOutputTokens)
  }
+ const both=await run(failure,opts)
+ await assert.rejects(both.result,/已切换 Claude/)
+ assert.deepEqual(both.urls,[nativeUrl,claudeUrl])
  for(const [response,options] of [
    [failure,{retry:false}],
+   [()=>Response.json({status:'processing'})],
+   [()=>new Response('data: '+JSON.stringify(fragment('partial'))+'\ndata: broken')],
    [()=>stream(fragment('partial'),{code:500,msg:'Internal error'})],
    [()=>Response.json({code:500,msg:'Internal error',credits_consumed:1})],
    [()=>Response.json({code:500,msg:'Internal error',usageMetadata:{candidatesTokenCount:5}})],
    [()=>Response.json({code:500,msg:'Network error',credits_consumed:1})],
-   [()=>Response.json({code:500,msg:'Unknown error'})],
-   [()=>Response.json({code:401,msg:'Network error'})],
+   [()=>Response.json({code:500,usageMetadata:{credits_consumed:2}})],
+   [()=>Response.json({code:504})],
    [()=>{throw Error('timeout')}]
  ]){
    const {bodies,result}=await run(response,options)
@@ -134,7 +132,7 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
  }
 })
 
-test('180/60/90s budgets: no second charge after a connection or body timeout on any route',async t=>{
+test('180/90s budgets: no second charge after a connection or body timeout on any route',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
@@ -158,13 +156,13 @@ test('180/60/90s budgets: no second charge after a connection or body timeout on
    if(url===target)return {ok:true,json:expire,text:expire}
    return Response.json({code:500,msg:'Internal error'})
  },{},'mock')
- const routes=[nativeUrl,compatibleUrl,'https://api.kie.ai/claude/v1/messages']
+ const routes=[nativeUrl,claudeUrl]
  for(target of ['connection',...routes]){
    times.length=urls.length=0
    const count=Math.max(1,routes.indexOf(target)+1)
    await assert.rejects(service('/studio/batch-prompts',{product:'p',edited:1,kind:'image',refs:[0],prompts:['test']},{role:'admin'},async()=>{}),/超时，未自动补发/)
    assert.deepEqual(urls,routes.slice(0,count))
-   assert.deepEqual(times,[180000,60000,90000].slice(0,count))
+   assert.deepEqual(times,[180000,90000].slice(0,count))
  }
 })
 

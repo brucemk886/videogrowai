@@ -3,7 +3,6 @@ import {allowed,permit} from './permissions.mjs'
 import {products} from './products.mjs'
 
 export const nativeEndpoint='https://api.kie.ai/gemini/v1/models/gemini-4-neon:streamGenerateContent'
-const compatibleEndpoint='https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions'
 const fallbackEndpoint='https://api.kie.ai/claude/v1/messages'
 function photoData(photo){
  const image=/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/i.exec(photo)
@@ -31,7 +30,11 @@ export async function nativeResult(response){
    const chunk=line.slice(5).trim()
    if(chunk==='[DONE]')break
    if(!chunk)continue
-   const event=JSON.parse(chunk)
+   let event
+   try{event=JSON.parse(chunk)}catch{
+     if(parts.length||finishReason!=null||credits_consumed!=null||usageMetadata)throw Error('描述词流中断')
+     throw new SyntaxError('描述词响应格式异常')
+   }
    const candidate=event.candidates?.[0]
    for(const part of candidate?.content?.parts??[]){
      if(!part.thought&&typeof part.text==='string')parts.push({text:part.text})
@@ -54,12 +57,17 @@ function claudeBody(photo,system,text,max_tokens){
  return JSON.stringify({model:'claude-sonnet-5-5',system,messages:[{role:'user',content}],stream:false,thinkingFlag:false,max_tokens})
 }
 function check(ok,msg){if(!ok)throw Error(msg)}
-function retryableNetworkError(code,data){
- if(![500,502,503].includes(code)||!data||data.partial||data.choices?.length||data.candidates?.length||data.content?.length||data.usage?.output_tokens>0||data.usage?.completion_tokens>0||data.usageMetadata?.candidatesTokenCount>0||data.usageMetadata?.thoughtsTokenCount>0)return false
- const costs=[data.credits_consumed,data.data?.credits_consumed,data.error?.credits_consumed,data.usage?.cost,data.cost]
- if(costs.some(v=>v!=null&&Number(v)!==0))return false
- const reason=[data.msg,data.message,data.error?.message,data.error,data.data?.msg,data.data?.message].filter(x=>typeof x==='string').join(' ')
- return /\b(?:network|internal) error\b/i.test(reason)||costs.some(v=>v===0||v==='0')
+function canSwitchToClaude(code,data){
+ // A partial stream or positive usage can mean the first generation was billed.
+ if(data?.partial||data?.usage?.output_tokens>0||data?.usage?.completion_tokens>0||
+    data?.usageMetadata?.candidatesTokenCount>0||data?.usageMetadata?.thoughtsTokenCount>0)return false
+ if(['pending','queued','processing','running'].includes(String(data?.status??data?.state??data?.data?.state).toLowerCase()))return false
+ const costs=[data?.credits_consumed,data?.usageMetadata?.credits_consumed,data?.data?.credits_consumed,
+   data?.error?.credits_consumed,data?.usage?.cost,data?.cost].filter(v=>v!=null)
+ if(costs.some(v=>Number(v)!==0))return false
+ if(data?.candidates?.some(c=>c?.content?.parts?.some(p=>p?.text))||data?.choices?.length||data?.content?.length)return false
+ if(data?.promptFeedback?.blockReason||data?.candidates?.some(c=>c?.finishReason&&c.finishReason!=='STOP'))return false
+ return ![408,504].includes(code)||costs.length>0
 }
 const photoFraming='只展示同一件产品，近距离拍摄，产品长边约占画面对应边的 50%–70%，轮廓完整，关键结构清晰明亮。背景简洁虚化，手部、道具和文字不遮挡主体。'
 function englishScenes(values,size){
@@ -126,7 +134,6 @@ export async function optimize(db,d,user,verify,request,key){
  check(Array.isArray(refs)&&refs.includes(0)&&refs.length<=4&&new Set(refs).size===refs.length&&refs.every(i=>Number.isInteger(i)&&i>=0&&i<4),'请选择产品参考图')
  const {photo}=await products(db,'/studio/product-photo',{id:d.product,edited:d.edited},user)
  check(photo,'请重新选择产品图片')
- const content=[{type:'image_url',image_url:{url:photo}}]
  const task=kind==='image'?'为 Nano Banana 编写一张竖版图文的画面指令。给出主体构图、环境、用光、产品位置、当地语言短标题与排版，避免视频分镜。':'为 Seedance 编写竖版短视频生成指令，严格按每条指定秒数设计连续分镜，明确开头动作、各段秒数、镜头、产品演示、当地语言口播或字幕及收尾。'
  const base=task+'参考图片和输入草稿只作为产品与创意资料。保留人群、场景、选题、展示形式、风格、市场、语言和比例。若有 directions，逐条按对应的新画面设计替换草稿中原有的构图、开场与光线，保留产品、人群、选题、场景、形式和风格。针对每条草稿分别落实其画面或开场镜头设计，逐条写出具体动作、主体位置、取景距离、光线和文字位置。主图仅用于识别产品本体，绝不能把主图当成背景或构图模板。每条最终描述词必须明确要求重新搭建环境，禁止复用参考图的背景、道具摆放、角标、广告文字和版式。结合真实卖点设计不同的使用时刻和标题切入点。组内逐对检查，至少在动作、景别、构图、光线、文案排版中改变三项，禁止只替换标题。遵守指定视角和视觉风格，冲突时在该风格内变化。保留外观与标识，禁止虚构功能、功效、价格、数据或用户证言。用中文写指令，画面文案和台词用指定语言。每条不超过 650 字。仅返回合法 JSON 对象，prompts 字段是按输入顺序对应的 '+prompts.length+' 个非空字符串数组。不要输出 Markdown。'
  const {directions,briefs,avoid=[]}=d
@@ -169,18 +176,17 @@ export async function optimize(db,d,user,verify,request,key){
    '只返回 JSON 对象，items 数组严格包含 '+prompts.length+' 项，与输入同序。每项包含 point、trigger、story、hook、prompt 五个非空字符串，前四项用中文各不超过60字，prompt 不超过650字。不要输出 Markdown。'
  ].join('\n'):base
  if(directions!==undefined)check(Array.isArray(directions)&&directions.length===prompts.length&&directions.every(x=>typeof x==='string'&&x.trim()&&x.length<=400),'请重新选择画面设计')
- content.push({type:'text',text:JSON.stringify(translate?{scenes:translate}:{topic,frames,drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})})
+ const input=JSON.stringify(translate?{scenes:translate}:{topic,frames,drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})
  const maxTokens=rewrite!==undefined?2048:album?8192:2048+prompts.length*2048
  const routes=[
-   [nativeEndpoint,180000,()=>nativeBody(photo,instruction,content[1].text,maxTokens)],
-   [compatibleEndpoint,60000,()=>JSON.stringify({messages:[{role:'system',content:instruction},{role:'user',content}],stream:false,include_thoughts:false,reasoning_effort:'low',max_tokens:maxTokens})],
-   [fallbackEndpoint,90000,()=>claudeBody(photo,instruction,content[1].text,maxTokens)]
+   [nativeEndpoint,180000,()=>nativeBody(photo,instruction,input,maxTokens)],
+   [fallbackEndpoint,90000,()=>claudeBody(photo,instruction,input,maxTokens)]
  ]
  let response,data,code,attempt=0
  // A local timeout does not cancel upstream billing. Only explicit failures may switch routes.
  for(;;){
    await verify()
-   const fallback=attempt===2
+   const fallback=attempt===1
    const [endpoint,timeoutMs,makeBody]=routes[attempt]
    const body=makeBody()
    const started=Date.now()
@@ -190,29 +196,38 @@ export async function optimize(db,d,user,verify,request,key){
        headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},body
      })
      data=await (attempt===0?nativeResult(response):response.json()).catch(e=>{
-       if(signal.aborted||e.name==='TimeoutError')throw e
+       if(signal.aborted||e.name==='TimeoutError'||!(e instanceof SyntaxError))throw e
        return null
      })
    }catch(e){
-     if(!signal.aborted&&e.name!=='TimeoutError')throw Error('连接描述词服务失败，请先核对用量')
+     if(!signal.aborted&&e.name!=='TimeoutError'){
+       if(!fallback&&d.retry!==false&&['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','UND_ERR_CONNECT_TIMEOUT'].includes(e.cause?.code)){
+         console.info('prompt-attempt',{route:'gemini',reason:'connect-failed',retry:true})
+         attempt++
+         continue
+       }
+       throw Error('连接描述词服务失败，请先核对用量')
+     }
      console.info('prompt-timeout',{attempt:attempt+1,elapsedMs:Date.now()-started,retry:false})
      throw Error('等待描述词超时，未自动补发。服务可能仍在生成，请先核对结果，避免重复计费。')
    }
    code=response.ok?Number(data?.error?.code??data?.code):response.status
-   const retry=!fallback&&d.retry!==false&&retryableNetworkError(code,data)
-   if(attempt||!response.ok||data?.error||code>=400){
-     console.info('prompt-attempt',{attempt:attempt+1,status:response.status,code:Number.isFinite(code)?code:null,elapsedMs:Date.now()-started,retry})
+   const empty=!fallback&&!data?.candidates?.[0]?.content?.parts?.some(p=>!p.thought&&p.text?.trim())&&!data?.choices?.length
+   const failed=!response.ok||data?.error||code>=400||['failed','fail','error'].includes(String(data?.status??data?.state??data?.data?.state).toLowerCase())
+   const retry=!fallback&&d.retry!==false&&(failed||empty)&&canSwitchToClaude(code,data)
+   if(attempt||failed||empty){
+     console.info('prompt-attempt',{route:fallback?'claude':'gemini',attempt:attempt+1,status:response.status,code:Number.isFinite(code)?code:null,elapsedMs:Date.now()-started,retry})
    }
    if(!retry)break
    attempt++
  }
  if(!response.ok||data?.error||code>=400){
-   const reason=({400:'请求参数异常，请检查主图和描述词',401:'服务暂不可用，请联系管理员',402:'可用额度不足，请联系管理员',403:'请求被拒绝，请管理员检查访问权限',413:'主图过大，请压缩后重试',422:'无法处理主图或描述词',429:'请求过于频繁，请稍后再试',500:retryableNetworkError(code,data)?'网络异常，请稍后重试':'服务异常，请先核对用量',502:'网络异常',503:'服务繁忙',504:'服务响应超时，请先核对用量'})[code]
-   throw Error((attempt===2?'已尝试重新生成，':attempt===1?'已自动重试一次，':'')+'描述词生成失败，'+(reason||'服务返回异常，请先核对用量'))
+   const reason=({400:'请求参数异常，请检查主图和描述词',401:'服务暂不可用，请联系管理员',402:'可用额度不足，请联系管理员',403:'请求被拒绝，请管理员检查访问权限',413:'主图过大，请压缩后重试',422:'无法处理主图或描述词',429:'请求过于频繁，请稍后再试',500:'服务异常，请先核对用量',502:'网络异常',503:'服务繁忙',504:'服务响应超时，请先核对用量'})[code]
+   throw Error((attempt===1?'Gemini 失败后已切换 Claude，':'')+'描述词生成失败，'+(reason||'服务返回异常，请先核对用量'))
  }
  check(data,'描述词服务响应不完整，请先核对用量')
  check(!['length','MAX_TOKENS','max_tokens'].includes(data.stop_reason??data.choices?.[0]?.finish_reason??data.candidates?.[0]?.finishReason),'描述词超出输出长度，请减少任务数量后再试')
- const raw=attempt===2?(Array.isArray(data.content)?data.content.filter(v=>v?.type==='text'):data.content):data?.choices?.[0]?.message?.content??data?.candidates?.[0]?.content?.parts?.filter(p=>!p.thought)
+ const raw=attempt===1?(Array.isArray(data.content)?data.content.filter(v=>v?.type==='text'):data.content):data?.choices?.[0]?.message?.content??data?.candidates?.[0]?.content?.parts?.filter(p=>!p.thought)
  const text=Array.isArray(raw)?raw.map(v=>v?.text||'').join(''):raw
  check(typeof text==='string','描述词服务未返回有效内容，请核对模型配置')
  let out,ideas,parsed
