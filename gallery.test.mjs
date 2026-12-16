@@ -2,6 +2,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {galleryTask,sameVideoId} from './gallery.mjs'
 
+test('native random BGM is a gallery task boolean and excludes same-video audio',async()=>{
+ const sources=[{id:'image',index:0}]
+ for(const randomBgm of [true,false]){
+   const payload=await galleryTask({sources,randomBgm},{},{
+     read:async()=>({bytes:new Uint8Array(1),type:'image/png'}),
+     call:async()=>({uploadUrl:'https://cdn.example/upload',resourceUrl:'https://cdn.example/image'}),
+     request:async()=>new Response(null)
+   })
+   assert.deepEqual(payload,{taskType:3,list:[{randomBgm,images:['https://cdn.example/image']}]})
+ }
+ await assert.rejects(galleryTask({sources,randomBgm:true,videoId:'123',sameVideoVolume:80},{},{}),/只能选择一种/)
+ await assert.rejects(galleryTask({sources,randomBgm:'false'},{},{}),/设置无效/)
+})
+
 test('image set uploads original files in order and forwards the matching video and zero volume',async()=>{
  const sources=[{id:'two',index:3},{id:'one',index:1}]
  const base={envId:'mobile',markAI:true,scheduleAt:900,videoDesc:'文案',productId:'123'}

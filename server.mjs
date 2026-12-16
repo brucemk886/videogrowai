@@ -224,7 +224,7 @@ export function app(request=fetch,initial=process.env.GEELARK_TOKEN?.trim(),conf
        const {taskIds}=await call('task/add',payload,key)
        check(taskIds?.[0],'未返回任务 ID')
        const task={sources,createdAt:Date.now(),media:gallery?payload.list[0].images:[video],
-         ...(!gallery?{content:{videoDesc,productId,productTitle,markAI:base.markAI}}:{}),...(gallery?{kind:'image',gallery:{videoDesc,videoTitle:d.videoTitle,productId,productTitle:d.productTitle,markAI:base.markAI,videoId:payload.list[0].videoId,sameVideoVolume:d.sameVideoVolume}}:{}),id:taskIds[0],scheduleAt,envId,handle:target?.handle,name:admin?String(d.name||envId).slice(0,128):"@"+target.handle}
+         ...(!gallery?{content:{videoDesc,productId,productTitle,markAI:base.markAI}}:{}),...(gallery?{kind:'image',gallery:{videoDesc,videoTitle:d.videoTitle,productId,productTitle:d.productTitle,markAI:base.markAI,randomBgm:payload.list[0].randomBgm,videoId:payload.list[0].videoId,sameVideoVolume:d.sameVideoVolume}}:{}),id:taskIds[0],scheduleAt,envId,handle:target?.handle,name:admin?String(d.name||envId).slice(0,128):"@"+target.handle}
        auth.jobs(s,account,[task])
        return send(visibleTask(task))
      }

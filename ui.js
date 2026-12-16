@@ -251,7 +251,14 @@ $('caption').oninput=e=>{
 }
 let pickedSources,photoItems=[]
 $('galleryTitle').oninput=()=>{$('galleryCount').textContent=$('galleryTitle').value.length+' / 90'}
+$('randomBgm').onchange=()=>{
+ if($('randomBgm').checked){
+   $('sameSound').checked=false
+   $('sameSound').onchange()
+ }
+}
 $('sameSound').onchange=()=>{
+ if($('sameSound').checked)$('randomBgm').checked=false
  $('soundVolume').disabled=$('soundOptions').hidden=!$('sameSound').checked
 }
 function photoMode(on){
@@ -268,7 +275,7 @@ function photoMode(on){
    $('photoPreview').removeAttribute('src')
    $('galleryTitle').value=$('soundLink').value=''
    $('galleryTitle').oninput()
-   $('sameSound').checked=false;$('sameSound').onchange()
+   $('randomBgm').checked=$('sameSound').checked=false;$('sameSound').onchange()
    $('soundVolume').value=80
  }
 }
@@ -310,7 +317,7 @@ function resetPicked(){
    $('albumSchedule').hidden=true
    $('albumSlots').replaceChildren()
    $('timeRow').hidden=$('timeLabel').hidden=false
-   for(const id of ['albumStart','albumGap','albumSoundLink','albumVolume'])$(id).disabled=true
+   for(const id of ['albumStart','albumGap','albumSoundLink','albumVolume','albumRandomBgm'])$(id).disabled=true
    $('submitBtn').disabled=false
    $('caption').value=''
    update()
@@ -445,6 +452,7 @@ function viewPublication(record){
  content.append(create('h3','发布内容'))
  if(v)fields(content,[['图集标题',v.videoTitle],['文案',v.videoDesc||'未填写'],['商品ID或商品标题',v.productId],
    ['视频内商品标题',v.productTitle],['拍同款视频 ID',v.videoId],['同款音量',v.sameVideoVolume!=null?v.sameVideoVolume+'%':null],
+   ['随机匹配 BGM',v.randomBgm===undefined?null:v.randomBgm?'开启':'关闭'],
    ['AI 标签',v.markAI===undefined?null:v.markAI?'开启':'关闭']])
  else content.append(create('p','这条旧记录没有保存文案和商品设置。'))
  if(record.media?.length)media('发布素材',record.media,record.kind==='image')
@@ -556,7 +564,8 @@ $('editor').onsubmit=async e=>{
    data.kind='image';delete data.video
    data.videoTitle=$('galleryTitle').value.trim()
    const link=$(albumSchedule?'albumSoundLink':'soundLink').value.trim()
-   if(albumSchedule?link:$('sameSound').checked){
+   data.randomBgm=$(albumSchedule?'albumRandomBgm':'randomBgm').checked
+   if(!data.randomBgm&&(albumSchedule?link:$('sameSound').checked)){
      const volume=$(albumSchedule?'albumVolume':'soundVolume').value
      if(!link||!/^\d+$/.test(volume)||Number(volume)>100)return msg('请填写同款视频链接或 ID 和 0–100 的整数音量')
      if(!/^\d{1,32}$/.test(link)&&!/^https:\/\/(?:(?:www|m|vm|vt)\.)?tiktok\.com\/(?:[^?#]*\/video\/\d{1,32}|(?:t\/)?[a-z0-9_-]+)\/?(?:[?#].*)?$/i.test(link))return msg('请填写有效的 TikTok 视频链接或视频 ID')

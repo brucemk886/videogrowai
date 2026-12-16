@@ -161,12 +161,17 @@ function openGallery(items,grouped,onSent){
    field('productId','商品ID或商品标题','text',200).placeholder='请填写商品ID或商品标题'
    field('productTitle','视频内商品标题','text',200).placeholder='请添加商品展示标题'
    if(photo){
+     const random=field('randomBgm','随机匹配 BGM','checkbox')
      const same=field('same','拍同款','checkbox')
      const link=field('videoId','TikTok 视频链接或 ID')
      link.placeholder='https://www.tiktok.com/@…/video/…'
      const volume=field('sameVideoVolume','同款音量（%）','number')
      volume.min=0;volume.max=100;volume.value=initial.sameVideoVolume??80
-     same.onchange=()=>{link.parentElement.hidden=volume.parentElement.hidden=!same.checked}
+     random.onchange=()=>{if(random.checked){same.checked=false;same.onchange()}}
+     same.onchange=()=>{
+       if(same.checked)random.checked=false
+       link.parentElement.hidden=volume.parentElement.hidden=!same.checked
+     }
      same.onchange()
    }
    field('markAI','AI 生成内容','checkbox')
@@ -281,6 +286,7 @@ function openGallery(items,grouped,onSent){
      if(v.when||offset)data.scheduleAt=Math.floor(when/1000)+offset
      if(photo){
        data.videoTitle=v.videoTitle
+       data.randomBgm=v.randomBgm
        if(v.same){
          if(!v.videoId||!v.sameVideoVolume||!/^\d+$/.test(v.sameVideoVolume)||Number(v.sameVideoVolume)>100)throw Error('请填写同款视频及 0–100 的整数音量')
          if(!/^\d{1,32}$/.test(v.videoId)&&!/^https:\/\/(?:(?:www|m|vm|vt)\.)?tiktok\.com\//i.test(v.videoId))throw Error('请填写 TikTok 视频链接或数字 ID')
@@ -399,11 +405,16 @@ function openAlbumSchedule(groups){
  const start=new Date(Math.ceil(Date.now()/60000)*60000+10*60000)
  $('albumStart').value=new Date(+start-start.getTimezoneOffset()*60000).toISOString().slice(0,16)
  $('albumGap').value=30
- const link=$('albumSoundLink'),volume=$('albumVolume')
+ const link=$('albumSoundLink'),volume=$('albumVolume'),random=$('albumRandomBgm')
+ random.checked=random.disabled=false
+ random.onchange=()=>{
+   link.disabled=random.checked
+   link.oninput()
+ }
  link.value=''
  link.disabled=false
  volume.value=80
- link.oninput=()=>{volume.disabled=!link.value.trim()}
+ link.oninput=()=>{volume.disabled=random.checked||!link.value.trim()}
  link.oninput()
  for(const id of ['albumStart','albumGap']){
    $(id).disabled=false
@@ -437,7 +448,7 @@ async function sendAlbumSchedule(common){
  const tasks=batch.rows.map((row,i)=>({...common,productTitle:row.productTitle||undefined,videoTitle:row.title.trim(),videoDesc:row.caption,scheduleAt:times[i],sources:row.items.map(({id,index})=>({id,index}))}))
  const invalid=tasks.findIndex(t=>t.videoDesc.length>4000||t.videoTitle.length>90||!t.sources.length)
  if(invalid>=0)return msg('请核对图集 '+(invalid+1)+' 的图片及文案长度')
- const sound=common.videoId?'全部拍同款 · 音量 '+common.sameVideoVolume+'%\n'+common.videoId:'本批不拍同款'
+ const sound=common.randomBgm?'全部图集随机匹配 BGM':common.videoId?'全部拍同款 · 音量 '+common.sameVideoVolume+'%\n'+common.videoId:'本批不拍同款'
  if(!confirm(['确认向 '+common.name+' 提交 '+tasks.length+' 条独立图集？',new Date(times[0]*1000).toLocaleString()+' 至 '+new Date(times.at(-1)*1000).toLocaleString(),common.productId?'全部挂载商品 '+common.productId:'不挂载商品',sound,'任务可能消耗 GeeLark 额度。请保持页面打开直到提交完成。'].join('\n')))return
  if(times[0]*1000<=Date.now())return msg('起始时间已过，请重新设置')
  batch.locked=busy=$('editor').inert=$('connect').disabled=true
@@ -463,7 +474,7 @@ async function sendAlbumSchedule(common){
  }finally{
    busy=$('editor').inert=$('connect').disabled=false
    $('submitBtn').disabled=true
-   for(const id of ['albumStart','albumGap','albumSoundLink','albumVolume'])$(id).disabled=true
+   for(const id of ['albumStart','albumGap','albumSoundLink','albumVolume','albumRandomBgm'])$(id).disabled=true
    msg('已提交 '+sent+' / '+tasks.length+' 条。'+(sent===tasks.length?'执行结果请查看发布记录。':'请悬停查看失败原因并核对发布记录。未自动重试，避免重复发布。'))
    refresh()
  }

@@ -24,6 +24,11 @@ export async function galleryTask(d,base,{read,call,key,request,resolve}){
  check(Array.isArray(d.sources)&&d.sources.length,'请先选择图片')
  check(new Set(d.sources.map(r=>r.id+':'+r.index)).size===d.sources.length,'同一篇图文不能重复使用同一张图')
  const task={...base,images:[]}
+ if(d.randomBgm!==undefined){
+   check(typeof d.randomBgm==='boolean','随机匹配 BGM 设置无效')
+   check(!d.randomBgm||(!d.videoId&&d.sameVideoVolume==null),'随机匹配 BGM 和拍同款只能选择一种')
+   task.randomBgm=d.randomBgm
+ }
  for(const [field,max] of [['videoTitle',90],['productTitle',200]]){
    if(d[field]){
      check(typeof d[field]==='string'&&d[field].length<=max,'标题过长')

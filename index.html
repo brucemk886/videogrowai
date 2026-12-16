@@ -56,6 +56,7 @@
 <label>拍同款 · TikTok 视频链接或 ID（选填）<input id="albumSoundLink" disabled placeholder="粘贴链接，整批图集使用同一音频"></label>
 <label>音频音量（%）<input id="albumVolume" disabled type="number" min="0" max="100" step="1" value="80"></label>
 </div>
+<label><input type="checkbox" id="albumRandomBgm" disabled> 随机匹配 BGM（全部图集）</label>
 <div class="scheduleHeader"><small id="albumZone" role="status"></small><strong>预计发布时间</strong></div>
 <div id="albumSlots"></div>
 <small>按勾选顺序排期。点选一行可单独编辑该组图片、标题和文案。</small>
@@ -99,7 +100,10 @@
 <div class="row productBinding"><input id="productTitle" type="text" maxlength="200" placeholder="请添加商品展示标题">
 <select id="productTitleOptions" aria-label="切换产品标题" hidden></select></div><small id="titleBindingHint"></small>
 <div id="photoSound" hidden>
+<div class="row">
+<label><input type="checkbox" id="randomBgm"> 随机匹配 BGM</label>
 <label><input type="checkbox" id="sameSound"> 拍同款</label>
+</div>
 <div id="soundOptions" hidden>
 <label for="soundLink">TikTok 视频链接或 ID</label>
 <input id="soundLink" placeholder="https://www.tiktok.com/@…/video/…">
