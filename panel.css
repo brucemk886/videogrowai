@@ -570,6 +570,13 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .storyFields input{width:166px;font-size:13px;padding:6px}
 .storyFields textarea{width:100%}
 .storyOptions select{width:200px;margin-left:10px}
+.storyOptions>label{display:inline-flex;align-items:center;margin:6px 18px 6px 0}
+.storyOptions>small{display:block}
+.storyRules{margin:10px 0;padding:10px 14px;background:#f1f6ff;border-radius:10px;color:#355480;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.framePrompt{margin:10px 0;overflow-wrap:anywhere;font-size:13px;line-height:1.6}
+.framePrompt summary{cursor:pointer;color:var(--accent)}
+.framePrompt div{white-space:pre-wrap;margin-top:6px}
+.frameAction{color:#465576;font-size:13px;line-height:1.6;margin-top:6px;overflow-wrap:anywhere}
 .storyFrame{min-width:0;padding:12px;background:#f5f7fc;border-radius:12px;font-size:14px}
 .storyFrame label{margin-top:8px;min-width:0;gap:3px}
 .storyFrame label.frameRef{display:flex;align-items:center;gap:7px}
