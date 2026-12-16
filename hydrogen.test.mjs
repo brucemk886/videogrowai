@@ -194,11 +194,12 @@ test('saved topics are scoped, validated and counted only after successful full 
  const user={id:'me',role:'user',policy:{features:['image']}}
  const topic={name:'Horchata',body:'米'.repeat(1500)}
  const requests=[]
+ const shots=[false,true].map(useRef=>({role:useRef?'展示成品':'传统步骤',subject:'米',shot:'俯拍',action:'倒入',scale:useRef?'自然入镜':'不出镜',useRef}))
  let bad=false
  const run=studioService(db,async(url,opts)=>{
    const body=JSON.parse(opts.body)
    requests.push(JSON.parse(body.contents[0].parts[1].text))
-   return stream(fragment(JSON.stringify(bad?{}:{theme:'theme',visual:'scene',prompts:['one','two'],headline:'caption',prompt:'scene',englishPrompt:'scene'})))
+   return stream(fragment(JSON.stringify(bad?{}:{shots,theme:'theme',visual:'scene',prompts:['one','two'],headline:'caption',prompt:'scene',englishPrompt:'scene'})))
  },{},'mock')
  const library=(options={},s=user)=>run('/studio/batch-topics',{product:'p',action:'list',...options},s,()=>{})
  const list=async()=> (await library()).items
@@ -217,7 +218,14 @@ test('saved topics are scoped, validated and counted only after successful full 
  bad=false
  await generate({rewriteIndex:0})
  assert.ok((await list()).every(x=>x.uses===0))
- await generate()
+ const dynamic={structure:'遵循原选题'}
+ await assert.rejects(generate({...dynamic,topic:undefined}))
+ shots[0].useRef=true
+ await assert.rejects(generate(dynamic),/出镜设置/)
+ shots[0].useRef=false
+ const plan=await generate(dynamic)
+ assert.deepEqual(plan.roles,['传统步骤','展示成品'])
+ assert.deepEqual(plan.shots,shots)
  await generate()
  assert.deepEqual(requests.at(-1).topic,topic)
  assert.ok(!JSON.stringify(requests).includes('unrelated'))

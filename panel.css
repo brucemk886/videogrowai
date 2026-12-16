@@ -662,3 +662,5 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .ideaDetails>*{border-bottom:1px solid var(--line);padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .ideaDetails strong{color:#586584}
 .ideaBody{white-space:pre-wrap;overflow-wrap:anywhere;max-height:165px;overflow:auto;padding:10px 0}
+
+.originalGuide{background:#f5f6fc;color:#505c7a;padding:12px 15px;line-height:1.8;border-radius:10px;margin:12px 0 0}

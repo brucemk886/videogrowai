@@ -91,7 +91,10 @@ if(can('topics'))(function(){
      ['赠送时刻','交接礼物的双手','越肩近景','表现赠送或一起使用的瞬间',true],
      ['使用与价值','收礼人使用商品的关键动作','侧面中近景','从不同于首图的角度展示一个有资料支持的功能如何满足需求，焦点在动作与商品接触处，避免全家站成一排',true]]}
  ]
- const albumPicks=new Set(),albumChoices=blueprints.map(()=>[[],[],[]])
+ const original={name:'遵循原选题',hint:'按选题安排每页画面',color:'#eeecff',ink:'#594bc9',icon:'M5 4h14v16H5z M9 8h6 M9 12h6 M9 16h3'}
+ const smartPicks=new Set(),customPicks=new Set([original])
+ let albumPicks=smartPicks
+ const albumChoices=blueprints.map(()=>[[],[],[]])
  let albumTab=0,albumStyle='',presentation='',comparisonNotes='',albumProduct
  const actionCopy=new Map([
    ['英语',['View product','Shop the gift','See offer']],
@@ -171,7 +174,8 @@ if(can('topics'))(function(){
      return gift?'用符合送礼场合的具体道具和动作交代情境':''
    }}
  }
- const activeAlbums=()=>blueprints.filter(t=>albumPicks.has(t))
+ const availableAlbums=()=>customMode?[original,...blueprints]:blueprints
+ const activeAlbums=()=>availableAlbums().filter(t=>albumPicks.has(t))
  const fourPageStories=[
    [
      ['结果吸引','正在使用的商品与成果','生活近景','让观众先看到用它能得到什么',true],
@@ -216,21 +220,24 @@ if(can('topics'))(function(){
    panel.replaceChildren()
    if(albumProduct!==product?.id){
      albumProduct=product?.id
-     comparisonNotes='';albumPicks.clear();albumChoices.forEach(r=>r.forEach(a=>a.length=0));albumStyle='';presentation=''
+     comparisonNotes='';smartPicks.clear();customPicks.clear();customPicks.add(original);albumChoices.forEach(r=>r.forEach(a=>a.length=0));albumStyle='';presentation=''
      const desc=(product?.name||'')+' '+(product?.benefit||'')
      albumTab=/礼物|礼品|纪念|贺卡|毛绒/.test(desc)?3:/清洁|吸尘|收纳|去污/.test(desc)?1:/配件|数码|耳机/.test(desc)?2:0
-     albumPicks.add(blueprints[albumTab])
+     smartPicks.add(blueprints[albumTab])
    }
+   albumPicks=customMode?customPicks:smartPicks
+   if(!albumPicks.has(albumTab===-1?original:blueprints[albumTab]))albumTab=blueprints.indexOf(activeAlbums()[0])
+   if(!customMode&&+field('count').value<albumPicks.size)field('count').value=albumPicks.size
    const heading=node('div','','row')
    heading.append(node('h2','图文模板'),node('small','可多选 · 每组使用一个模板'))
    heading.append(node('small','已选 '+albumPicks.size+' 项','end'))
    const cards=node('div','','storyCards')
-   blueprints.forEach((t,i)=>{
+   availableAlbums().forEach(t=>{
+     const i=blueprints.indexOf(t)
      const card=btn('',()=>{
        if(albumPicks.has(t))albumPicks.delete(t)
        else albumPicks.add(t)
-       albumTab=albumPicks.has(t)?i:Math.max(0,blueprints.indexOf(activeAlbums()[0]))
-       if(!customMode&&+field('count').value<albumPicks.size)field('count').value=albumPicks.size
+       albumTab=albumPicks.has(t)?i:blueprints.indexOf(activeAlbums()[0])
        summary()
      })
      card.setAttribute('aria-pressed',albumPicks.has(t))
@@ -246,6 +253,10 @@ if(can('topics'))(function(){
      const i=blueprints.indexOf(t),b=btn(t.name,()=>{albumTab=i;albumPanel()})
      b.setAttribute('aria-pressed',albumTab===i);tabs.append(b)
    })
+   if(albumTab===-1){
+     panel.append(tabs,node('p','人群、场景和风格跟随原选题。AI 保留开头和关键动作，按所选张数安排分镜。商品出镜时自动使用参考图，预览时可逐页调整。','originalGuide'))
+     return
+   }
    const t=blueprints[albumTab]
    const link=node('a',t.example+' · 查看原帖 ↗','end')
    link.href='https://www.tiktok.com/@'+t.link;link.target='_blank';link.rel='noopener noreferrer'
@@ -521,7 +532,6 @@ if(can('topics'))(function(){
    for(const [i,title] of ['智能选题','自定义选题'].entries()){
      const b=btn(title,()=>{
        customMode=!!i
-       if(!customMode&&+field('count').value<albumPicks.size)field('count').value=albumPicks.size
        summary()
      })
      b.setAttribute('aria-pressed',customMode===!!i);tabs.append(b)
@@ -555,7 +565,7 @@ if(can('topics'))(function(){
        ['商品资料',g.productName+' · '+g.benefit+'（附主图 1 张）'],
        ['当前选题',g.topic?g.topic.name+'\n'+g.topic.body:'智能选题'],
        ['创意与风格',g.rules+'\n'+g.creative.brief],
-       ['逐页分镜',g.roles.map((role,i)=>role+' · '+g.shots[i].shot+' · '+(g.shots[i].useRef?refLimit()+' 张参考图':'不传产品图')).join('\n')],
+       ['逐页分镜',g.dynamic?'根据原选题规划 '+g.roles.length+' 张。商品出镜时传 '+refLimit()+' 张参考图，不出镜时不传。':g.roles.map((role,i)=>role+' · '+g.shots[i].shot+' · '+(g.shots[i].useRef?refLimit()+' 张参考图':'不传产品图')).join('\n')],
        ['末图',g.close.direction+'。'+(g.close.promo?'确认的折扣 '+g.close.promo:'不添加折扣')],
        ['策划阶段','每组独立请求。附同方向本批已完成组的简短摘要去重，返回中文预览、英文生图指令和目标语言发布文案。'],
        ['生图阶段','确认后逐张提交英文画面指令、画面短句和对应参考图。末图另加行动引导及适用的折扣。']
@@ -608,6 +618,7 @@ if(can('topics'))(function(){
    if(album&&product&&albumPicks.size&&n>=albumPicks.size&&n<=30){
      const unused=[]
      activeAlbums().forEach((t,i)=>{
+       if(t===original)return
        const allocated=Math.floor(n/albumPicks.size)+(i<n%albumPicks.size?1:0)
        albumChoices[blueprints.indexOf(t)].forEach((items,k)=>{
          if(items.length>allocated)unused.push(t.name+'的'+t.labels[k]+'「'+items.slice(allocated).join('、')+'」')
@@ -866,12 +877,26 @@ if(can('topics'))(function(){
    }
    review({product:p.id,edited:p.edited,kind,refs,variant,duration,batch:crypto.randomUUID(),rows},p.name,useAI,i=>design(offset+i),i=>story(offset+i))
  }
+ function originalAlbum(p,topic,size,round,useAI){
+   const structure=original.name,style='跟随原选题',close=ending(false),benefit=productBriefText(p)
+   const rules='目标市场：'+field('market').value.trim()+'。画面短句、发布标题、描述和话题统一使用'+contentLanguage()+'。人群、场景与视觉风格跟随原选题。'
+   const creative={angle:topic.name,brief:'保留原选题的开头、痛点、卖点与关键动作。按内容安排每页主体、镜头及商品出镜，缺失细节按产品事实补充。'}
+   const prompt=['产品：'+p.name+'。产品档案（事实依据）：'+benefit,rules,
+     '末图：'+close.direction+'。留出行动短句位置。'+(close.promo?'已确认优惠仅用于末图：'+close.promo:'无已确认优惠。')].join('\n')
+   const row={topic:structure,format:structure,style,people:style,scene:style,key:JSON.stringify([structure,round]),prompt}
+   const roles=Array.from({length:size},(_,i)=>'第'+(i+1)+'页')
+   const shots=roles.map(()=>({subject:'',shot:'',action:'',scale:'自然入镜',useRef:true}))
+   const draft=draftCopy(false,topic.name,close)
+   return {dynamic:true,topic,row,rules,creative,close,productName:p.name,benefit,structure,labels:[],values:[],roles,shots,
+     selected:!useAI,ready:false,error:'',theme:topic.name,draft,...draft,visual:'',headlines:roles.map(()=>''),prompts:roles.map(()=>'')}
+ }
  function planAlbums(p,n,refs,useAI,inspect){
    const topics=customMode?ideas.flatMap(({name,body,count})=>Array.from({length:count},()=>({name,body}))):[]
    const size=+field('size').value,templates=activeAlbums()
    if(!templates.length||n<templates.length)throw Error('请为每个选中模板至少分配一组')
    const groups=Array.from({length:n},(_,i)=>{
      const t=templates[i%templates.length],round=Math.floor(i/templates.length)
+     if(t===original)return originalAlbum(p,topics[i],size,round,useAI)
      const choices=albumChoices[blueprints.indexOf(t)]
      const values=t.labels.map((label,k)=>{
        const selected=choices[k]
@@ -992,7 +1017,7 @@ if(can('topics'))(function(){
        if(busy||!input.value.trim())return
        busy=true;update()
        try{
-         const out=await call('prompts',{kind:'image',album:{roles:g.roles},importText:input.value})
+         const out=await call('prompts',{kind:'image',album:{structure:g.structure,roles:g.roles},importText:input.value})
          applyAlbum(g,out)
          busy=false;draw()
          status.textContent='已导入描述词，请核对产品和提示词。确认后才会生成图片。'
@@ -1130,8 +1155,8 @@ if(can('topics'))(function(){
        status.textContent='正在生成第 '+(groups.indexOf(g)+1)+' 组的'+size+' 条描述词'+'…'+(targets.length>1?'（'+(targets.indexOf(g)+1)+' / '+targets.length+' 组）':'')
        try{
          const avoid=groups.filter(x=>x.ready&&x!==g&&(!g.topic||sameIdea(g.topic,x.topic))).map(x=>[x.title,x.headlines[0],x.creative.angle,x.theme].filter(Boolean).join(' · ').slice(0,240))
-         const brief=g.shots.map((_,j)=>frameBrief(g,j)).join('\n')
-         const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles,topic:g.topic},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid})
+         const brief=g.dynamic?g.creative.brief:g.shots.map((_,j)=>frameBrief(g,j)).join('\n')
+         const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.dynamic?g.roles.map((_,j)=>'第'+(j+1)+'页'):g.roles,topic:g.topic},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid})
          applyAlbum(g,out)
          g.error='';done++
        }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}

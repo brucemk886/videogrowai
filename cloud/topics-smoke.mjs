@@ -27,10 +27,12 @@ try{
        if(d.items)bank.push(...d.items)
        return {items:bank}
      }
+     if(path==='studio/batch-add'){window.payload=d;return {}}
      if(path==='studio/batch-prompts'){
        sent.push(d)
        const title=d.album.topic?.name||'smart'
-       return {theme:title,title,caption:title,tags:'#tag',visual:'home',headlines:['A','B','C','D'],prompts:['a','b','c','d'],englishPrompts:['a','b','c','d']}
+       const plan=d.album.structure==='遵循原选题'?{roles:['倒米','传统做法','操作','成品'],shots:[true,false,true,true].map(useRef=>({useRef,scale:useRef?'自然入镜':'不出镜',subject:'米',shot:'近景',action:'倒入'}))}:{}
+       return {...plan,theme:title,title,caption:title,tags:'#tag',visual:'home',headlines:['A','B','C','D'],prompts:['a','b','c','d'],englishPrompts:['a','b','c','d']}
      }
      return {}
    }`})
@@ -43,7 +45,8 @@ try{
  await page.type('.ideaDialog textarea','Horchata\nCinnamon drink\n\nAtole\nCookie drink')
  await click('.ideaBar .primary')
  await click('.ideaStep button:last-child')
- await click('.storyCards button:nth-child(3)')
+ assert.equal(await page.$eval('.storyCards button[aria-pressed=true] strong',b=>b.textContent),'遵循原选题')
+ await click('.storyCards button:nth-child(4)')
  await page.select('[name=lang]','西班牙语')
  if(process.env.TOPIC_PREVIEW)await page.screenshot({path:process.env.TOPIC_PREVIEW})
  await click('.inspectIdeas')
@@ -55,14 +58,20 @@ try{
  await page.waitForFunction(()=>sent.length===3)
  const calls=await page.evaluate(()=>sent)
  assert.deepEqual(calls.map(d=>d.album.topic.name),['Horchata','Horchata','Atole'])
- assert.deepEqual(calls.map(d=>d.album.structure),['原生场景展示','文字钩子种草','原生场景展示'])
+ assert.deepEqual(calls.map(d=>d.album.structure),['遵循原选题','文字钩子种草','遵循原选题'])
  assert.ok(calls.every(d=>d.prompts[0].includes('西班牙语')))
  assert.equal(calls[1].avoid.length,1)
  assert.ok(!JSON.stringify(calls[2]).includes('Horchata'))
- await page.evaluate(()=>document.querySelector('.albumReview').close())
+ assert.ok(!calls[0].briefs[0].includes('不使用参考图'))
+ await page.waitForSelector('.albumReview .storyFrame')
+ assert.deepEqual(await page.$$eval('.albumReview .frameRef input',xs=>xs.slice(0,4).map(x=>x.checked)),[true,false,true,true])
+ await click('.albumReview .draftFooter .primary')
+ await page.waitForFunction(()=>window.payload)
+ assert.deepEqual(await page.evaluate(()=>payload.rows[0].album.useRefs),[true,false,true,true])
+ await page.evaluate(()=>location.hash='topics')
  await click('.ideaTabs button:first-child')
  await click('.planBtn')
- await page.waitForFunction(()=>sent.length===5)
+ await page.waitForFunction(()=>sent.length===4)
  assert.equal(await page.evaluate(()=>sent[3].album.topic),undefined)
  await page.evaluate(()=>document.querySelector('.albumReview').close())
  await click('.ideaTabs button:last-child')
@@ -74,7 +83,7 @@ try{
  await click('.ideaList input[type=checkbox]')
  await click('.ideaBar .primary')
  assert.equal(await page.$$eval('.ideaPanel .ideaStep',e=>e.length),3)
- assert.equal(await page.evaluate(()=>sent.length),5)
+ assert.equal(await page.evaluate(()=>sent.length),4)
  assert.deepEqual(errors,[])
  console.log('Album direction preview, multi-topic planning, isolation and smart mode passed')
 }finally{await browser.close()}
