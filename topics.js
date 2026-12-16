@@ -254,6 +254,7 @@ if(can('topics'))(function(){
      b.setAttribute('aria-pressed',albumTab===i);tabs.append(b)
    })
    if(albumTab===-1){
+     if(videoMode&&videoRef){panel.append(tabs);drawReferenceBoard(panel,original);return}
      panel.append(tabs,node('p','人群、场景和风格跟随原选题。AI 保留开头和关键动作，按所选张数安排分镜。商品出镜时自动使用参考图，预览时可逐页调整。','originalGuide'))
      return
    }
@@ -266,7 +267,8 @@ if(can('topics'))(function(){
    framesFor(t,+field('size').value).forEach(([label,subject,shot],i)=>{
      const part=node('div');part.append(node('strong','0'+(i+1)+'  '+label),node('small',shot));part.title=subject;flow.append(part)
    })
-   panel.append(flow)
+   if(videoMode&&videoRef)drawReferenceBoard(panel,t)
+   else panel.append(flow)
    const details=node('details','','storyOptions')
    details.open=panel.dataset.open==='yes'
    const opts=albumChoices[albumTab]
@@ -525,7 +527,7 @@ if(can('topics'))(function(){
  const referenceMovie=()=>kind==='movie'&&!!movieRef
  function referenceDialog(item){
    const {box,body,bar,action}=popup('查看视频拆解')
-   if(item.cached!==undefined)body.append(node('p',item.cached?'已读取历史结果，未重复计费。':'已保存至对标素材库'+(item.credits!=null?' · 本次 '+item.credits+' KIE 积分':'')))
+   if(item.cached!==undefined)body.append(node('p',item.cached?'已读取历史结果，未重复计费。':'已保存至对标素材库'+(item.credits!=null?' · 本次 '+item.credits+' 积分':'')))
    const name=node('input'),text=node('textarea'),count=node('small')
    name.value=item.name;name.maxLength=100
    text.value=item.body;text.rows=15
@@ -552,7 +554,7 @@ if(can('topics'))(function(){
        const row=node('div','','row referenceRow')
        const expired=Date.now()-item.created>240000
        const info=node('div')
-       info.append(node('strong',item.name||(expired?'解析结果待核对':'解析中')),node('small',new Date(item.created).toLocaleString()+(item.credits!=null?' · '+item.credits+' KIE 积分':'')))
+       info.append(node('strong',item.name||(expired?'解析结果待核对':'解析中')),node('small',new Date(item.created).toLocaleString()+(item.credits!=null?' · '+item.credits+' 积分':'')))
        row.append(info)
        if(item.body)row.append(action('查看并使用',()=>{box.close();referenceDialog(item)}))
        if(item.body||expired)row.append(action('移除',async()=>{
@@ -568,38 +570,148 @@ if(can('topics'))(function(){
    load(1).catch(e=>error.textContent=e.message)
  }
  function uploadReference(){
-   const {box,body,bar,action}=popup('解析对标视频')
-   const file=node('input'),status=node('p'),player=node('video')
-   file.type='file';file.accept='video/mp4,.mp4'
-   player.controls=true;player.hidden=true;player.className='referencePlayer'
-   let url
-   box.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url)})
+   const {box,body,bar,error,action}=popup('解析对标视频')
+   box.classList.add('referenceUpload')
+   const file=node('input'),status=node('div','','refStatus'),player=node('video')
+   file.type='file';file.accept='video/mp4,.mp4';file.hidden=true
+   player.controls=true;player.preload='metadata';player.className='referencePlayer'
+   const drop=btn('',()=>file.click()),card=node('div','','refCard'),info=node('div','','refInfo')
+   drop.className='refDrop'
+   drop.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 9l5 3-5 3z"/></svg><strong>点击选择视频，或拖放到这里</strong><small>MP4 格式 · 最长 120 秒 · 最大 12 MB</small>'
+   const name=node('strong'),meta=node('small'),replace=btn('更换视频',()=>file.click()),remove=btn('移除',()=>reset())
+   const controls=node('div','','row')
+   controls.append(replace,remove)
+   info.append(node('span','MP4','refBadge'),name,meta,controls)
+   card.append(player,info);card.hidden=true
+   let url,chosen,timer
+   status.setAttribute('role','status')
+   function reset(){
+     clearInterval(timer)
+     player.onloadedmetadata=null;player.pause();player.removeAttribute('src');player.load()
+     if(url)URL.revokeObjectURL(url)
+     chosen=null;url=null;file.value='';card.hidden=start.disabled=true;drop.hidden=false
+     error.textContent=status.textContent='';status.classList.remove('working')
+   }
+   box.addEventListener('close',reset)
    box.oncancel=e=>{if(box.inert)e.preventDefault()}
    const start=action('确认解析并保存',async()=>{
-     const chosen=file.files[0]
-     if(!chosen||chosen.size>12582912||!chosen.size)throw Error('请选择 12 MB 以内的 MP4')
-     status.textContent='正在解析，通常需要约一分钟，请勿重复提交。'
-     start.disabled=true
+     if(!chosen)return
+     player.pause()
+     const since=Date.now()
+     const tick=()=>{status.textContent='正在解析视频 · 已等待 '+Math.floor((Date.now()-since)/1000)+' 秒，请勿重复提交。'}
+     status.classList.add('working');tick();timer=setInterval(tick,1000)
+     controls.hidden=true;start.disabled=true;start.textContent='解析中…'
      try{
        const item=await api('studio/reference-video',chosen)
        box.close();referenceDialog(item)
      }catch(e){
-       status.textContent='未自动重试，请先查看对标素材库和 KIE 用量。'
+       controls.hidden=false;start.textContent='确认解析并保存'
+       status.textContent='未自动重试，请先查看对标素材库并核对用量。'
        throw e
-     }
+     }finally{clearInterval(timer);status.classList.remove('working')}
    },'primary')
    start.disabled=true
-   file.onchange=()=>{
-     if(url)URL.revokeObjectURL(url)
-     player.hidden=start.disabled=true
-     const chosen=file.files[0]
-     if(!chosen||!chosen.size||chosen.size>12582912||!/[.]mp4$/i.test(chosen.name)){status.textContent='请选择 12 MB 以内的 MP4';return}
-     player.src=url=URL.createObjectURL(chosen)
-     player.hidden=false;start.disabled=false
-     status.textContent='确认后将视频发送给 KIE，按实际用量计费。相同文件优先复用已有结果。'
+   function select(f){
+     if(!f||box.inert)return
+     reset()
+     if(!f.size||f.size>12582912||!/[.]mp4$/i.test(f.name)){error.textContent='请选择 12 MB 以内的 MP4 视频';return}
+     chosen=f;name.textContent=f.name;name.title=f.name
+     const size=(f.size/1048576).toFixed(2)+' MB'
+     meta.textContent=size
+     player.onloadedmetadata=()=>{
+       if(chosen!==f||!Number.isFinite(player.duration))return
+       meta.textContent=size+' · '+player.duration.toFixed(1)+' 秒 · '+player.videoWidth+' × '+player.videoHeight
+       if(player.duration>120){start.disabled=true;error.textContent='视频超过 120 秒，请截短后上传。'}
+     }
+     player.src=url=URL.createObjectURL(f)
+     drop.hidden=true;card.hidden=start.disabled=false
+     status.textContent='确认后将视频提交给第三方 AI 服务，按量计费。已有解析结果可免费复用。'
    }
-   body.append(node('p','MP4 · 最长 120 秒 · 最大 12 MB。仅上传有权使用的视频。'),file,player,status)
-   bar.append(start)
+   file.onchange=()=>select(file.files[0])
+   drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')}
+   drop.ondragleave=()=>drop.classList.remove('over')
+   drop.ondrop=e=>{
+     e.preventDefault();drop.classList.remove('over')
+     if(e.dataTransfer.files.length!==1){error.textContent='每次请选择一个视频';return}
+     select(e.dataTransfer.files[0])
+   }
+   body.append(file,drop,card,status)
+   bar.append(node('small','仅上传有权使用的视频。'),start)
+ }
+ // Keep the original analysis in the library. Only pass selected moments and shared context to planning.
+ function splitReference(body){
+   const clips=[],shared=[]
+   const range=/(\d{1,2}(?::\d{2})?(?:\.\d+)?)\s*秒?\s*(?:--?|—|–|~|～|至|到)\s*(\d{1,2}(?::\d{2})?(?:\.\d+)?)\s*秒?/
+   for(const raw of body.split(/\n|(?=\b\d\d:\d\d\s*[-—–~]\s*\d\d:\d\d)/)){
+     const line=raw.replace(/^[\s#>*•-]+/,'').trim()
+     if(!line)continue
+     const m=line.match(range)
+     if(!m||m.index>15||(!m[0].includes(':')&&!m[0].includes('秒'))){
+       if(!/^分镜时间轴[：:\s]*$/.test(line))shared.push(line)
+       continue
+     }
+     const moment=line.slice(m.index+m[0].length).replace(/^[\s\]】）):：|·*-]+/,'').split(/(?:口播|旁白|音画|字幕)[：:]/)[0].trim()
+     if(moment)clips.push({time:m[0],moment:moment.slice(0,200)})
+   }
+   return {clips,context:shared.join('\n')||'按所选分镜改编，商品事实以当前档案为准。'}
+ }
+ function stillAction(clip,j,size){
+   if(!clip)return ''
+   const parts=clip.moment.replace(/后(?=试喝|试饮|品尝|享用)/g,'，').split(/[，、；。](?=(?:然后|再|接着|随后|最后)?(?:将|把|倒|放|拿|盖|加|用|取|握|打开|按|冲|洗|过筛|过滤|切换|搅|抓|手|试|品尝|享用|启动|关|展示|端|移|装|折|冷藏|浸泡))/).filter(Boolean)
+   const focus=j===0?/倒|抓|展示/:j===size-1?/试喝|品尝|享用|成品|试饮|装杯/:j===1&&size>=4?/冰箱|浸泡|等待|清洗|冷藏/:/按|启动|搅打|开机|操作|切换|演示|开启|使用/
+   return (parts.find(p=>focus.test(p))||parts[0]||clip.moment).replace(/^(然后|随后|接着|最后|再)/,'')
+ }
+ const boardCache=new WeakMap()
+ function referenceBoard(t,size){
+   if(!boardCache.has(videoRef))boardCache.set(videoRef,new Map())
+   const cache=boardCache.get(videoRef),key=t.name+size
+   if(cache.has(key))return cache.get(key)
+   const {clips,context}=splitReference(videoRef.body)
+   const roles={2:['开场钩子','成品与购买理由'],3:['开场钩子','关键操作','结果与引导'],4:['开场钩子','需求与痛点','操作与卖点','结果与引导'],5:['开场钩子','需求与痛点','关键操作','使用结果','购买引导']}[size]
+   const preset=t===original?null:framesFor(t,size)
+   const angles=['俯拍近景','第一人称特写','侧面操作特写','细节特写','生活中景']
+   const taken=new Set()
+   const shots=roles.map((role,j)=>{
+     const last=j===size-1
+     let index=last?clips.length-1:Math.round(j*(clips.length-1)/(size-1))
+     if(j>0&&!last&&clips.length>=size){
+       const low=Math.max(-1,...taken)+1,high=clips.length-size+j
+       index=Math.max(low,Math.min(index,high))
+       const match=j===1&&size>=4?/等候|浸泡|浸渍|清洗|费力|反复|冷藏|困扰|等待|麻烦/:/按下|启动|搅打|开机|操作|切换|演示|开启|使用/
+       const found=clips.findIndex((c,k)=>k>=low&&k<=high&&match.test(c.moment))
+       if(found>=0)index=found
+     }
+     if(!clips[index]||taken.has(index)||(!last&&index===clips.length-1&&index>0))index=-1
+     if(index>=0)taken.add(index)
+     const useRef=last||(preset?preset[j][4]:j===(size===5?2:size-2)&&j>0)
+     return {role:preset?.[j][0]||role,index,shot:preset?.[j][2]||angles[last?4:j],
+       action:stillAction(clips[index],j,size),useRef}
+   })
+   const board={clips,context,shots}
+   cache.set(key,board)
+   return board
+ }
+ function drawReferenceBoard(panel,t){
+   const {clips,shots}=referenceBoard(t,+field('size').value)
+   const list=node('div','','videoBoard')
+   list.append(node('strong','逐图分镜 · '+shots.length+' 张'),node('small',clips.length?'已识别 '+clips.length+' 段原片。选择片段后可修改动作，每张只保留一个瞬间。':'未识别到时间段。可以手填画面，留空由 AI 根据选题补充。'))
+   shots.forEach((s,j)=>{
+     const row=node('div','','videoBeat'),side=node('div'),detail=node('div')
+     const select=node('select'),angle=node('input'),text=node('textarea'),ref=node('input')
+     select.setAttribute('aria-label','图 '+(j+1)+' 原片片段')
+     select.add(new Option('补充分镜',-1))
+     clips.forEach((c,k)=>select.add(new Option(c.time+' · '+c.moment.slice(0,32),k)))
+     select.value=String(s.index)
+     select.onchange=()=>{s.index=+select.value;text.value=s.action=stillAction(clips[s.index],j,shots.length)}
+     angle.value=s.shot;angle.maxLength=60;angle.placeholder='镜头角度';angle.oninput=()=>s.shot=angle.value
+     text.value=s.action;text.maxLength=200;text.rows=2;text.placeholder='描述这一张要拍的动作，留空让 AI 补充'
+     text.oninput=()=>s.action=text.value
+     ref.type='checkbox';ref.checked=s.useRef;ref.disabled=j===shots.length-1;ref.onchange=()=>s.useRef=ref.checked
+     const label=node('label','商品出镜');label.prepend(ref)
+     side.append(node('strong','0'+(j+1)+' '+s.role),label)
+     detail.append(select,angle,text);row.append(side,detail);list.append(row)
+   })
+   panel.append(list)
  }
  function referencePanel(panel,item){
    const tools=node('div','','row')
@@ -607,7 +719,7 @@ if(can('topics'))(function(){
    tools.firstChild.disabled=!hasAI
    if(item){
      const info=node('div','','referenceSummary')
-     info.append(node('strong',item.name),node('p',item.body))
+     info.append(node('strong',item.name),node('p',kind==='movie'?item.body:splitReference(item.body).context))
      panel.append(info)
      tools.append(btn('查看 / 编辑',()=>referenceDialog(item)),btn('移出本次',()=>{if(kind==='movie')movieRef=null;else videoRef=null;summary()}))
      if(kind!=='movie'){
@@ -665,7 +777,7 @@ if(can('topics'))(function(){
        ['商品资料',g.productName+' · '+g.benefit+'（附主图 1 张）'],
        ['当前选题',g.topic?g.topic.name+'\n'+g.topic.body:'智能选题'],
        ['创意与风格',g.rules+'\n'+g.creative.brief],
-       ['逐页分镜',g.dynamic?'根据原选题规划 '+g.roles.length+' 张。商品出镜时传 '+refLimit()+' 张参考图，不出镜时不传。':g.roles.map((role,i)=>role+' · '+g.shots[i].shot+' · '+(g.shots[i].useRef?refLimit()+' 张参考图':'不传产品图')).join('\n')],
+       ['逐页分镜',g.storyboard?g.shots.map((s,j)=>'图 '+(j+1)+' · '+g.roles[j]+' · '+s.shot+' · '+(s.useRef?refLimit()+' 张参考图':'商品不出镜')+'\n'+s.action).join('\n\n'):g.dynamic?'根据原选题规划 '+g.roles.length+' 张。商品出镜时传 '+refLimit()+' 张参考图，不出镜时不传。':g.roles.map((role,i)=>role+' · '+g.shots[i].shot+' · '+(g.shots[i].useRef?refLimit()+' 张参考图':'不传产品图')).join('\n')],
        ['末图',g.close.direction+'。'+(g.close.promo?'确认的折扣 '+g.close.promo:'不添加折扣')],
        ['策划阶段','每组独立请求。附同方向本批已完成组的简短摘要去重，返回中文预览、英文生图指令和目标语言发布文案。'],
        ['生图阶段','确认后逐张提交英文画面指令、画面短句和对应参考图。末图另加行动引导及适用的折扣。']
@@ -1045,6 +1157,15 @@ if(can('topics'))(function(){
    })
    if(videoMode)for(const g of groups){
      const guide='对标视频只参考选题、钩子、构图和关键动作，使用当前商品的真实功能重新创作，不复制原片品牌、人物、水印或证言。'
+     const board=referenceBoard(templates.find(t=>t.name===g.structure),size)
+     g.topic={name:videoRef.name,body:board.context.slice(0,1500)}
+     g.dynamic=false;g.storyboard=true
+     g.roles=board.shots.map(s=>s.role)
+     g.shots=board.shots.map((s,j)=>({
+       subject:s.role,shot:s.shot.trim()||'自然视角',useRef:s.useRef,scale:s.useRef?'按商品真实比例':'不出镜',
+       action:[board.clips[s.index]?.time||'补充分镜','定格动作：'+(s.action.trim()||'结合主题补充一个动作'),board.clips[s.index]&&board.clips[s.index].moment!==s.action?'原片背景（仅供理解）：'+board.clips[s.index].moment:''].filter(Boolean).join(' · ').slice(0,410)
+     }))
+     g.prompts=g.shots.map((s,j)=>frameBrief(g,j))
      g.rules+=' '+guide
      g.row.prompt+='\n'+guide
    }
@@ -1053,7 +1174,7 @@ if(can('topics'))(function(){
  }
  function frameBrief(g,j){
    const s=g.shots[j]
-   return [g.roles[j],s.subject,s.shot,'商品占比：'+s.scale,s.useRef?'首图严格锁定商品外形和结构，其他角度仅补充细节，不复刻背景':'不使用参考图',s.action].join(' · ')
+   return [g.roles[j],s.subject===g.roles[j]?'':s.subject,s.shot,'商品占比：'+s.scale,s.useRef?'首图严格锁定商品外形和结构，其他角度仅补充细节，不复刻背景':'不使用参考图',s.action].filter(Boolean).join(' · ')
  }
  function sceneSource(g,j){
    return [frameBrief(g,j),g.rules,g.visual,g.prompts[j],g.shots[j].scale==='不出镜'?'':g.productName+' '+g.benefit].join('\n')
@@ -1132,7 +1253,7 @@ if(can('topics'))(function(){
        if(busy||!input.value.trim())return
        busy=true;update()
        try{
-         const out=await call('prompts',{kind:'image',album:{structure:g.structure,roles:g.roles},importText:input.value})
+         const out=await call('prompts',{kind:'image',album:{structure:g.structure,roles:g.roles,storyboard:g.storyboard},importText:input.value})
          applyAlbum(g,out)
          busy=false;draw()
          status.textContent='已导入描述词，请核对产品和提示词。确认后才会生成图片。'
@@ -1270,8 +1391,8 @@ if(can('topics'))(function(){
        status.textContent='正在生成第 '+(groups.indexOf(g)+1)+' 组的'+size+' 条描述词'+'…'+(targets.length>1?'（'+(targets.indexOf(g)+1)+' / '+targets.length+' 组）':'')
        try{
          const avoid=groups.filter(x=>x.ready&&x!==g&&(!g.topic||sameIdea(g.topic,x.topic))).map(x=>[x.title,x.headlines[0],x.creative.angle,x.theme].filter(Boolean).join(' · ').slice(0,240))
-         const brief=g.dynamic?g.creative.brief:g.shots.map((_,j)=>frameBrief(g,j)).join('\n')
-         const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.dynamic?g.roles.map((_,j)=>'第'+(j+1)+'页'):g.roles,topic:g.topic},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid})
+         const brief=g.dynamic||g.storyboard?g.creative.brief:g.shots.map((_,j)=>frameBrief(g,j)).join('\n')
+         const out=await call('prompts',{...data,album:{structure:g.structure,frames:g.storyboard?g.shots.map((_,j)=>frameBrief(g,j)):undefined,roles:g.dynamic?g.roles.map((_,j)=>'第'+(j+1)+'页'):g.roles,topic:g.topic},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid})
          applyAlbum(g,out)
          g.error='';done++
        }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}
@@ -1330,7 +1451,7 @@ if(can('topics'))(function(){
    undo.hidden=true
    ai.append(optimize,undo,status)
    if(hasAI)modal.append(ai)
-   else if(isAdmin)modal.append(node('p','描述词生成未启用，请配置服务密钥。'))
+   else if(isAdmin)modal.append(node('p','描述词生成暂未启用。'))
    const updateEstimate=()=>{
      optimize.disabled=!chosen.size
      status.textContent=chosen.size?'保留选题，更换观点和故事。主图和草稿将发送至 AI 服务，预计调用 '+Math.ceil(chosen.size/3)+' 次，另计费。':'请选择任务'

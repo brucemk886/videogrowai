@@ -21,7 +21,7 @@ try{
    window.sent=[]
    const bank=[]
    async function api(path,d){
-     const reference={name:'墨西哥米饮',body:'俯拍大米和肉桂'}
+     const reference={name:'墨西哥米饮',body:'俯拍大米和肉桂\\n00:00-00:04 倒米\\n00:04-00:08 浸泡\\n00:08-00:15 搅打\\n00:15-00:20 试饮'}
      if(path==='studio/reference-library')return {items:[reference]}
      if(path==='studio/reference-video')return {...reference,cached:false}
      if(path==='studio/products')return {items:[{id:'p',name:'豆浆机',benefit:'植物饮品',edited:1}]}
@@ -45,7 +45,7 @@ try{
  assert.equal(await page.$eval('.ideaTabs button',b=>b.ariaPressed),'true')
  await click('.ideaTabs button:nth-child(2)')
  await click('.ideaPanel>.row:last-of-type button:nth-child(2)')
- await page.type('.ideaDialog textarea','Horchata\nCinnamon drink\n\nAtole\nCookie drink')
+ await page.type('.ideaDialog[open] textarea','Horchata\nCinnamon drink\n\nAtole\nCookie drink')
  await click('.ideaBar .primary')
  await click('.ideaStep button:last-child')
  assert.equal(await page.$eval('.storyCards button[aria-pressed=true] strong',b=>b.textContent),'遵循原选题')
@@ -79,8 +79,8 @@ try{
  await page.evaluate(()=>document.querySelector('.albumReview').close())
  await click('.ideaTabs button:nth-child(2)')
  await click('.ideaPanel>.row:last-of-type button:first-child')
- await page.type('.ideaDialog input','Saved')
- await page.type('.ideaDialog textarea','Saved body')
+ await page.type('.ideaDialog[open] input','Saved')
+ await page.type('.ideaDialog[open] textarea','Saved body')
  await click('.ideaBar button:first-child')
  await click('.ideaPanel .end')
  await click('.ideaList input[type=checkbox]')
@@ -90,24 +90,44 @@ try{
  await click('.ideaTabs button:last-child')
  assert.equal(await page.$eval('.planBtn',b=>b.disabled),true)
  await click('.ideaPanel>.row:last-of-type button:first-child')
- await page.$eval('.ideaDialog input[type=file]',el=>{
+ const picker='.referenceUpload input[type=file]'
+ assert.equal(await page.$eval(picker,el=>el.hidden),true)
+ if(process.env.UPLOAD_PREVIEW)await (await page.$('.referenceUpload')).screenshot({path:'private/upload-empty.png'})
+ await page.$eval(picker,el=>{
+   const dt=new DataTransfer()
+   dt.items.add(new File(['test'],'test.txt'))
+   el.files=dt.files;el.dispatchEvent(new Event('change'))
+ })
+ assert.equal(await page.$eval('.referenceUpload .primary',b=>b.disabled),true)
+ if(process.env.UPLOAD_PREVIEW){
+   await (await page.$(picker)).uploadFile(process.env.UPLOAD_PREVIEW)
+   await page.waitForFunction(()=>document.querySelector('.referencePlayer')?.readyState>=2)
+   await (await page.$('.referenceUpload')).screenshot({path:'private/upload-selected.png'})
+   await click('.refInfo button:last-child')
+ }
+ await page.$eval(picker,el=>{
    const dt=new DataTransfer()
    dt.items.add(new File(['test'],'test.mp4',{type:'video/mp4'}))
    el.files=dt.files;el.dispatchEvent(new Event('change'))
  })
- await click('.ideaDialog .primary')
- await page.waitForSelector('.ideaDialog textarea')
+ assert.equal(await page.$eval('.refInfo strong',el=>el.textContent),'test.mp4')
+ await click('.ideaDialog[open] .primary')
+ await page.waitForSelector('.ideaDialog[open] textarea')
  if(process.env.REFERENCE_PREVIEW){
-   await page.$eval('.ideaDialog input',el=>el.value='Horchata · 热浪天的墨西哥大米肉桂冰饮')
-   await page.$eval('.ideaDialog textarea',el=>el.value=['开头钩子 · 热浪天想喝点清凉的，镜头里却出现一把生米。','视觉风格 · 棋盘格砧板，俯拍手部动作，转入杯口特写。','00–07 秒　倒入大米，加入肉桂和八角。','07–18 秒　加水、搅拌、盖好后放入冰箱。','18–29 秒　取出浸泡后的原料，加奶和香草精，搅打。','29–41 秒　过滤、加水，倒入冰杯后试喝。','注意 · 原片使用滤网，免浸泡只是一种猜测。'].join('\n'))
+   await page.$eval('.ideaDialog[open] input',el=>el.value='Horchata · 热浪天的墨西哥大米肉桂冰饮')
+   await page.$eval('.ideaDialog[open] textarea',el=>el.value=['开头钩子 · 热浪天想喝点清凉的，镜头里却出现一把生米。','视觉风格 · 棋盘格砧板，俯拍手部动作，转入杯口特写。','00–07 秒　倒入大米，加入肉桂和八角。','07–18 秒　加水、搅拌、盖好后放入冰箱。','18–29 秒　取出浸泡后的原料，加奶和香草精，搅打。','29–41 秒　过滤、加水，倒入冰杯后试喝。','注意 · 原片使用滤网，免浸泡只是一种猜测。'].join('\n'))
  }
- await click('.ideaDialog .primary')
+ await click('.ideaDialog[open] .primary')
  if(process.env.REFERENCE_PREVIEW){
    await page.$eval('.ideaPanel',el=>el.scrollIntoView({block:'start'}))
    await page.screenshot({path:process.env.REFERENCE_PREVIEW})
+   await (await page.$('.videoBoard')).screenshot({path:'private/board.png'})
  }
  await click('.planBtn')
  await page.waitForFunction(()=>sent.length===5)
+ assert.equal(await page.evaluate(()=>sent[4].album.frames.length),4)
+ assert.match(await page.evaluate(()=>sent[4].album.frames[1]),/浸泡|冷藏|冰箱/)
+ assert.ok(!await page.evaluate(()=>sent[4].album.topic.body.includes('00:04')))
  assert.ok(await page.evaluate(()=>sent[4].album.topic.body.includes('俯拍')))
  assert.equal(await page.evaluate(()=>sent[4].album.structure),'遵循原选题')
  await page.evaluate(()=>document.querySelector('.albumReview').close())
@@ -115,7 +135,7 @@ try{
  await click('.ideaPanel>.row button:nth-child(2)')
  await page.waitForSelector('.referenceRow button')
  await click('.referenceRow button')
- await click('.ideaDialog .primary')
+ await click('.ideaDialog[open] .primary')
  await click('.templateBtn')
  await page.waitForSelector('.topicReview textarea')
  assert.ok(await page.$eval('.topicReview textarea',el=>el.value.includes('俯拍大米和肉桂')))

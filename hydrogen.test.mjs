@@ -62,10 +62,10 @@ test('Neon uses authorized product photos and returns only complete batches',asy
  await assert.rejects(generate([],{...creative,avoid:[{}]}),/资料有误/)
  assert.equal(attempts,4)
  for(const [response,pattern] of [
-   [Response.json({error:'hidden upstream details'},{status:429}),/^Error: 描述词生成失败（429）/],
-   [Response.json({code:401}),/密钥验证失败/],
+   [Response.json({error:'hidden upstream details'},{status:429}),/^Error: 描述词生成失败，请求过于频繁/],
+   [Response.json({code:401}),/服务暂不可用/],
    [Response.json({choices:[{finish_reason:'length'}]}),/输出长度/],
-   [new Response('bad gateway',{status:502}),/网关异常/]
+   [new Response('bad gateway',{status:502}),/网络异常/]
  ]){
    const fail=studioService(db,async()=>response,{},'mock')
    await assert.rejects(fail('/studio/batch-prompts',payload,user,async()=>{}),pattern)
@@ -97,7 +97,7 @@ test('retry primary once then switch once to Claude, never retry ambiguous charg
  ])
  const [ok,err,album,billed]=await Promise.allSettled(cases.map(v=>v.result))
  assert.deepEqual(ok.value.prompts,['ok'])
- assert.match(err.reason.message,/备用服务/)
+ assert.match(err.reason.message,/已尝试重新生成/)
  assert.equal(album.value.prompts.length,4)
  assert.equal(album.value.title,'Breakfast')
  assert.equal(billed.status,'rejected')
@@ -219,6 +219,11 @@ test('saved topics are scoped, validated and counted only after successful full 
  await generate({rewriteIndex:0})
  assert.ok((await list()).every(x=>x.uses===0))
  const dynamic={structure:'遵循原选题'}
+ const frames=['原料 · 俯拍 · 不出镜','试饮 · 中景 · 商品出镜']
+ await assert.rejects(generate({...dynamic,frames:frames.slice(1)}),/逐图分镜/)
+ await generate({...dynamic,frames})
+ assert.deepEqual(requests.at(-1).frames,frames)
+ assert.ok((await list()).every(x=>x.uses===0))
  await assert.rejects(generate({...dynamic,topic:undefined}))
  shots[0].useRef=true
  await assert.rejects(generate(dynamic),/出镜设置/)
