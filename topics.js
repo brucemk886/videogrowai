@@ -64,7 +64,7 @@ if(can('topics'))(function(){
      ['适用范围','使用环境与产品','环境中景','说明适用条件和选择建议，不承诺结果',true]]},
    {name:'文字钩子种草',hint:'用一句话引出具体痛点',color:'#f0eaff',ink:'#7754b2',icon:'M4 5h16v12h-9l-5 4v-4H4z M8 10h8m-8 3h5',example:'Shark 扫地机器人',link:'ediedricks_/photo/7662265837134433567',
     labels:['目标人群','钩子类型','核心痛点'],options:[[],['反常识','人物对话','悬念揭秘','避坑提醒','痛点共鸣','意外发现'],['操作繁琐','空间不足','选购困难','耗费精力','使用不便']],style:'美式社交媒体',
-    guide:'首图一句有悬念的短问或对白，字幕白底黑字避开面部。用后续画面回答问题，避免虚构价格、优惠、评价。',
+    guide:'首图一句有悬念的短问或对白，短标题置于干净背景，避开面部。用后续画面回答问题，避免虚构价格、优惠、评价。',
     frames:[
      ['钩子开场','人物反应或异常线索','人物半身近景','用一个生活化反问引出悬念',false],
      ['展开痛点','困扰发生的位置','第一人称细节','展示引发问题的具体动作',false],
@@ -73,13 +73,13 @@ if(can('topics'))(function(){
      ['价值收尾','使用后的生活片段','人物中景','用行动揭晓开头悬念，给出适用建议',true]]},
    {name:'社交送礼种草',hint:'从关系和心意讲到礼物',color:'#ffede4',ink:'#b5684a',icon:'M3 9h18v4H3z M5 13v8h14v-8 M12 9v12 M12 9C1 9 6 0 10 5L12 9C23 9 18 0 14 5z',example:'亲子填空礼物书',link:'larkinroad/photo/7709320854252899615',
     labels:['送礼对象','送礼场合','情感诉求'],options:[['父母','伴侣','孩子','朋友','同事'],['生日','纪念日','圣诞节','母亲节','父亲节','日常惊喜'],['表达关心','实用贴心','制造惊喜','感谢陪伴','共同回忆']],style:'暖色生活氛围',
-    guide:'通过关系和细节传递情绪。暖调生活光，短句留白，不编造反馈、不杜撰包装配件。允许同视角下内容变化。',
+    guide:'先展示礼物能带来的具体便利，再讲选礼理由。首图展示使用瞬间或成果，拆礼页交代礼物如何送出。用人物手势传递关系，节庆装饰退到侧景。避免合影摆拍，不编造反馈或包装配件。',
     frames:[
-     ['送给谁','送礼人与关系线索','生活中景','用一个物件或动作暗示送礼对象和心意',false],
-     ['为什么送','对方的日常需要','生活细节特写','用具体情境交代选择这份礼物的原因',false],
+     ['礼物与用途','礼物和收礼人用得上的具体细节','使用情境近景','第一眼能辨认商品。把最吸引人的使用动作或成品放在近处，商品与之同框，用人物互动点明送给谁，禁止只拍相框、礼盒或装饰',true],
+     ['为什么送','对方的日常需要','生活细节特写','切到收礼人原来的日常习惯，用手部动作和一个相关物件交代需求，避免空泛煽情',false],
      ['礼物揭晓','产品设计细节','手持或桌面俯拍','展示与需求相关的一个真实设计',true],
      ['赠送时刻','交接礼物的双手','越肩近景','表现赠送或一起使用的瞬间',true],
-     ['情感收尾','礼物融入日常','温暖侧面中景','表现具体的陪伴或使用情境，点明为何适合',true]]}
+     ['使用与价值','收礼人使用商品的关键动作','侧面局部近景','从不同于首图的角度展示一个有资料支持的功能如何满足需求，焦点在动作与商品接触处，避免全家站成一排',true]]}
  ]
  const albumPicks=new Set(),albumChoices=blueprints.map(()=>[[],[],[]])
  let albumTab=0,albumStyle='',presentation='',comparisonNotes='',albumProduct
@@ -97,7 +97,7 @@ if(can('topics'))(function(){
    const promo=offer?.discount&&!offerExpired(offer)?'-'+offer.discount+'%':''
    const direction=gift?'用收礼人的日常需要说明选礼理由':'明确一个购买理由'
    return {cta:copy[promo?2:gift?1:0],promo,until:promo?offer.until||'':'',translate:!actionCopy.has(lang),
-     direction:direction+(promo?'，突出商品折扣，引导查看优惠':'，引导查看商品'),layout:'高对比色块突出短句'}
+     direction:direction+(promo?'，突出商品折扣，引导查看优惠':'，引导查看商品'),layout:'与标题同字体的独立纯文字行，字号约为标题的七成，不加按钮或底框，'}
  }
  function draftCopy(gift,name,close){
    const lang=field('lang').value.trim()
@@ -116,7 +116,7 @@ if(can('topics'))(function(){
    ['日常卡点','隐藏步骤','意外用途','空间限制','第一次上手','使用细节'],
    ['先看差别','同一任务两种做法','关键步骤','容易忽略的条件','局部观察','适用边界'],
    ['反问开场','反直觉线索','选择难题','动作悬念','一句对话','常见误区'],
-   ['从对方的日常线索猜礼物','常规礼物与实用选择的反差','替对方解决一件小麻烦','保密准备到当面拆礼','一起使用的陪伴感','从一段共同回忆挑礼物']
+   ['从收礼人每天会用到的功能切入','常规礼物与实用选择的反差','替对方解决一件小麻烦','从使用成果回看拆礼时刻','一起使用的陪伴感','从一段共同回忆挑礼物']
  ]
  function creativeDirection(t,index){
    const angle=angles[blueprints.indexOf(t)][index%6]
@@ -128,7 +128,7 @@ if(can('topics'))(function(){
    ['真实用户分享','用第一人称观察和手部动作串联，短句口语化，不虚构亲历评价。'],
    ['爆款文字钩子','线索靠前，给一句醒目的高对比大字留白，后页逐步揭晓。'],
    ['情绪故事型','以眼神、手势和关系细节推动故事，避免摆拍合影。'],
-   ['节日营销型','节庆道具在前景清晰可辨，突出赠送理由，禁止虚构活动折扣。'],
+   ['节日营销型','节庆道具沿画面边缘清晰可辨，不抢商品焦点，突出赠送理由，禁止虚构活动折扣。'],
    ['电商卖点型','一页一个具体利益点，突出对应细节，短标题与主体分区。'],
    ['专业测评型','固定可比条件，近拍操作依据，不编造数据或结论。']
  ])
@@ -151,7 +151,7 @@ if(can('topics'))(function(){
      (field('market').value.trim()||'目标市场')+'本地生活环境，画面文案用'+(field('lang').value.trim()||'当地语言'),
      style,mode+'。'+presentations.get(mode),
      ...chosen.map(([label,value])=>label+'为'+value),
-     gift&&values[0]==='父母'?'用成年子女与父母的互动或家庭照片交代关系':'',
+     gift&&values[0]==='父母'?'用成年子女与父母的递接动作交代关系':'',
      gift&&values[2]==='实用贴心'?'围绕收礼人每天的一件小事，前页的需求与末页的用途相呼应':'',
      decor?decor[0]+'贯穿全组，遮住字幕也能认出场合':'',
      t===blueprints[1]?'仅按已知依据示意，禁止伪造实测效果':''
@@ -679,7 +679,7 @@ if(can('topics'))(function(){
      const shots=frames.map((frame,j)=>{
        const [role,subject,shot,action,useRef]=frame
        const stage=role==='赠送与拆礼'?3:Math.max(0,t.frames.indexOf(frame))
-       const beat=j===0?'大字钩子，抓住具体困扰或意外细节，留下悬念':j===size-1?'用可见动作回应首图。'+close.direction:'只传达一个新信息点'
+       const beat=j===0?'用一个具体动作或细节让人看懂用途或困扰，配一句口语短标题':j===size-1?'用可见动作回应首图。'+close.direction:'只传达一个新信息点'
        return {subject,shot:j===0&&t!==blueprints[1]?creative.camera:shot,action:[action,beat,cue(stage)].filter(Boolean).join('。'),useRef,
          scale:!useRef?'不出镜':/特写|局部/.test(shot)?'仅关键部位入镜':/中景/.test(shot)?'自然融入环境':'按动作自然取景'}
      })
@@ -710,12 +710,12 @@ if(can('topics'))(function(){
    const closing=j===g.roles.length-1?g.close:null
    const lines=['竖版 9:16。以本页分镜为准：'+frameBrief(g,j),
      '本组视觉要求：'+g.rules,g.shots[j].scale==='不出镜'?'本页不展示商品':'商品：'+g.productName,
-     '本组切入点：'+g.creative.angle+'。满屏实景，禁止小图嵌套、宽边框和大块空白。短句高对比无衬线粗体，避开顶部、底部和右侧界面区。',
+     '本组切入点：'+g.creative.angle+'。满屏实景，禁止小图嵌套、宽边框和大块空白。为文字留出明暗均匀的实景区域，远离脸、手和商品。',
      g.visual,body,
      headline?'主标题只写「'+headline+'」':'',
      closing?.promo?'仅允许此优惠，单独突出「'+closing.promo+'」':'不得虚构优惠、限时、包邮、成交或库存',
-     closing?.cta.trim()?'中下部以'+closing.layout+'呈现行动引导'+(closing.translate?'，译为指定内容语言':'')+'「'+closing.cta.trim()+'」。不模拟平台按钮，不遮挡主体。':'',
-     !j?'首图大字不超过两行，文字直接压在实景安全区':''
+     closing?.cta.trim()?'在标题下方用'+closing.layout+'呈现行动引导'+(closing.translate?'，译为指定内容语言':'')+'「'+closing.cta.trim()+'」。不模拟平台按钮，不遮挡主体。':'',
+     '文字排版以本条为准：全组统一现代无衬线半粗体，字形干净，纯白配深背景或炭黑配浅背景。禁止描边、投影、发光、衬线字、字幕条、贴纸和按钮。背景杂乱时调整取景。标题放在上方距顶约15%的自然留白处，左对齐，最多两行，字高约画宽的'+(j?'6%':'8%')+'，左右留边，避开右侧和底部界面。'
 
    ].filter(Boolean).join('\n')
    const facts='\n商品资料（仅供核对，不排版）：'+g.benefit
