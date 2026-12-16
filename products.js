@@ -1,5 +1,5 @@
 function productBriefText(p){
- return p.profile||[p.benefit,p.description].filter(Boolean).join('。').slice(0,400)
+ return Array.from(p.profile||[p.benefit,p.description].filter(Boolean).join('。')).slice(0,400).join('')
 }
 function productOfferFields(offer){
  const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
@@ -174,12 +174,10 @@ const productLibrary=(()=>{
            <label>产品名称 <em>*</em><input name="name" maxlength="80" required placeholder="例如，便携榨汁杯"></label>
            <label>商品 ID <em>*</em><input name="sku" required maxlength="64" pattern="[0-9]*" inputmode="numeric" placeholder="输入数字 ID"></label>
          </div>
-         <label>核心卖点 <em>*</em><small class="prodCounter"></small><textarea name="benefit" required maxlength="350" placeholder="例如，一键榨汁，杯身可直接带走，减少清洗步骤"></textarea></label>
-         <label>商品描述 <em>*</em><small class="prodCounter descCount"></small><textarea name="description" required maxlength="10000" placeholder="可粘贴完整商品详情，包含功能、规格、使用方式和限制。折扣请单独填写。"></textarea></label>
-         <small class="profileHint" role="status"></small>
-         <details class="profileEditor"><summary>查看或手动填写精简档案</summary>
-           <textarea aria-label="精简档案" name="manualProfile" maxlength="400" placeholder="选填，最多 400 字。填写后直接使用，不调用 AI。请保留重要规格、用法和限制。"></textarea>
-         </details>
+         <label>产品详情精简版 <em>*</em><small class="prodCounter"></small>
+           <textarea name="benefit" required aria-describedby="briefHint" placeholder="请粘贴精简后的产品详情，包括主要用途、核心卖点、关键规格和使用限制。"></textarea>
+         </label>
+         <small id="briefHint" class="profileHint">建议中文 150～300 字，最多 400 个字符。创作时直接使用，折扣请单独填写。</small>
          <label>商品折扣 <small>选填 · 减价百分比，填 20 表示减 20%，即八折</small>
            <input name="discount" type="number" min="0.01" max="99.99" step="0.01" placeholder="例如 20">
          </label>
@@ -192,25 +190,18 @@ const productLibrary=(()=>{
    const cancel=f.querySelector('.end')
    if(!p.id)cancel.textContent='返回产品库'
    cancel.onclick=()=>{if(p.id)editor.close();else location.replace('#products')}
-   for(const k of ['name','sku','benefit','description'])f.elements[k].value=p[k]||''
+   for(const k of ['name','sku'])f.elements[k].value=p[k]||''
    f.elements.discount.value=offerExpired(p.offer)?'':p.offer?.discount||''
-   const {benefit,description,manualProfile}=f.elements
-   const hint=f.querySelector('.profileHint')
-   function updateProfile(){
-     f.querySelector('.prodCounter').textContent=benefit.value.length+' / 350'
-     f.querySelector('.descCount').textContent=description.value.length+' / 10000'
-     const reuse=p.profile&&description.value.trim()===p.description&&benefit.value.trim()===p.benefit
-     if(!manualProfile.dataset.edited)manualProfile.value=reuse?p.profile:''
-     const local=description.value.trim().length<=300&&(benefit.value.trim()+'\n'+description.value.trim()).length<=400
-     const ai=!manualProfile.value.trim()&&!reuse&&!local
-     hint.textContent=ai?'保存时最多调用一次 AI 提炼文字，按量计费。后续创作复用档案。':
-       reuse&&manualProfile.value===p.profile?'已保存精简档案，修改折扣不会重新提炼。':
-       manualProfile.value.trim()?'使用手动档案，无需 AI 提炼。':'短资料在本地整理。描述超过 300 字或合计超过 400 字时使用 AI 提炼。'
-     return ai
+   const brief=f.elements.benefit
+   brief.value=p.profile||[p.benefit,p.description].filter(Boolean).join('。')
+   const counter=f.querySelector('.prodCounter')
+   brief.oninput=()=>{
+     const length=Array.from(brief.value).length
+     counter.textContent=length+' / 400'
+     counter.style.color=length>400?'#c62525':''
+     brief.setCustomValidity(length>400?'超出 '+(length-400)+' 个字符，请精简后保存':!brief.value.trim()?'请填写产品详情精简版':'')
    }
-   manualProfile.oninput=()=>{manualProfile.dataset.edited='1';updateProfile()}
-   benefit.oninput=description.oninput=()=>{delete manualProfile.dataset.edited;updateProfile()}
-   updateProfile()
+   brief.oninput()
    const drop=f.querySelector('.prodDrop'),file=f.elements.file,preview=drop.querySelector('img'),save=f.querySelector('[type=submit]'),note=f.querySelector('.prodFile')
    const strip=f.querySelector('.prodStrip'),tools=f.querySelector('.prodTools')
    const media=[]
@@ -309,8 +300,6 @@ const productLibrary=(()=>{
        delete values.file
        values.offer={discount:values.discount}
        delete values.discount
-       if(!manualProfile.dataset.edited)delete values.manualProfile
-       if(updateProfile())error.textContent='正在整理商品档案，请勿重复提交…'
        await call('-save',{...values,photos:media,id:p.id,edited:p.edited})
        finish()
      }catch(ex){error.textContent=ex.message}

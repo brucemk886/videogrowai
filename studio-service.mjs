@@ -1,6 +1,6 @@
 import {parseCanvas} from './canvas.mjs'
 import {enqueueImage,station} from './canvas-queue.mjs'
-import {optimize,summarizeProduct} from './hydrogen.mjs'
+import {optimize} from './hydrogen.mjs'
 import {batches} from './batch.mjs'
 import {products,productFiles} from './products.mjs'
 import {Buffer} from 'node:buffer'
@@ -165,7 +165,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
  return async function handle(path,d,s,verify,batch){
    if(path==='/studio/batch-prompts'||path==='/studio/batch-hydrogen')return optimize(db,d,s,verify,request,kieKey)
    if(path.startsWith('/studio/batch-')&&!(canvasOnly&&path==='/studio/batch-add'&&d.kind==='image'))return batches(db,path,d,s)
-   if(path.startsWith('/studio/product'))return products(db,path,d,s,source=>summarizeProduct(source,s,verify,request,kieKey))
+   if(path.startsWith('/studio/product'))return products(db,path,d,s)
    if(['/studio/credits','/studio/connect','/studio/configure','/studio/remove'].includes(path))permit(s.role==='admin')
    if(path==='/studio/download'){
      permit(allowed(s,'movie'))

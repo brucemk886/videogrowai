@@ -1,37 +1,14 @@
-import {randomUUID,createHash} from 'node:crypto'
+import {randomUUID} from 'node:crypto'
 import {permit} from './permissions.mjs'
 export const productSchema="CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY,name TEXT NOT NULL,sku TEXT,benefit TEXT,audience TEXT,scene TEXT,thumb TEXT,photo TEXT,edited INTEGER NOT NULL,marketing TEXT)"
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
-function clean(raw){
- return [...new Set(raw.split(/\r?\n/).map(v=>v.replace(/https?:\/\/\S+/gi,'').replace(/\s+/g,' ').trim()).filter(Boolean))].join('\n')
-}
 function discountOnly(offer){
  const discount=String(offer?.discount??'').trim()
  if(!discount)return undefined
  check(/^\d{1,2}(\.\d{1,2})?$/.test(discount)&&+discount>0&&+discount<100,'减价幅度须大于 0、小于 100，最多两位小数')
  return {discount}
 }
-async function marketing(d,benefit,previous,summarize){
- const description=String(d.description??'').trim()
- check(description&&description.length<=10000,'商品描述必填，最多 10000 字')
- const offer=discountOnly(d.offer)
- const source={benefit:clean(benefit),description:clean(description)}
- check(source.benefit&&source.description,'请填写有效的核心卖点和商品描述')
- const fingerprint=createHash('sha256').update(JSON.stringify(source)).digest('hex')
- const local=clean(source.benefit+'\n'+source.description)
- let profile=String(d.manualProfile??'').trim()
- if(!profile&&previous.fingerprint===fingerprint)profile=previous.profile
- if(!profile){
-   if(source.description.length<=300&&local.length<=400)profile=local
-   else{
-     check(summarize,'请手动填写精简档案')
-     profile=await summarize(source)
-   }
- }
- check(typeof profile==='string'&&profile.trim()&&profile.length<=400,'精简档案最多 400 字')
- return JSON.stringify({description,offer,profile,fingerprint})
-}
-export async function products(db,path,d,user,summarize){
+export async function products(db,path,d,user){
  permit(user&&!user.reset&&['admin','user'].includes(user.role))
  if(path==='/studio/products'){
    const q=String(d.search||'').trim().slice(0,100)
@@ -58,12 +35,12 @@ export async function products(db,path,d,user,summarize){
    out=await db.prepare('DELETE FROM products WHERE id=? AND edited=?').run(id,d.edited)
  }else{
    check(path==='/studio/product-save','未知操作')
-   const existing=d.id?await db.prepare('SELECT marketing,audience,scene,length(photo) AS size FROM products WHERE id=? AND edited=?').get(id,d.edited):null
+   const existing=d.id?await db.prepare('SELECT audience,scene,length(photo) AS size FROM products WHERE id=? AND edited=?').get(id,d.edited):null
    check(!d.id||existing,'产品已变更，请刷新后再试')
    const fields=['name','sku','benefit','audience','scene'].map(k=>String(d[k]??existing?.[k]??'').trim())
-   check(fields[0]&&fields.every((v,i)=>v.length<=[80,64,350,160,180][i]),'请填写产品名称，并检查字段长度')
+   check(fields[0]&&fields.every((v,i)=>i===2||v.length<=[80,64,400,160,180][i]),'请填写产品名称，并检查字段长度')
    check(/^\d{1,64}$/.test(fields[1]),'商品 ID 必填，只允许数字')
-   check(fields[2],'请填写核心卖点')
+   check(fields[2]&&Array.from(fields[2]).length<=400,'产品详情精简版必填，最多 400 个字符')
    const keep=d.id&&d.photo===undefined&&d.photos===undefined
    let photo,thumb
    if(keep){
@@ -81,7 +58,7 @@ export async function products(db,path,d,user,summarize){
      check(photo.length<=1900000,'图片总大小超限，请压缩后重试')
    }
    const now=Math.max(Date.now(),Number(d.edited||0)+1)
-   const info=await marketing(d,fields[2],JSON.parse(existing?.marketing||'{}'),summarize)
+   const info=JSON.stringify({offer:discountOnly(d.offer)})
    if(!d.id)out=await db.prepare('INSERT INTO products(id,name,sku,benefit,audience,scene,thumb,photo,edited,marketing) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,...fields,thumb,photo,now,info)
    else{
      out=await db.prepare('UPDATE products SET name=?,sku=?,benefit=?,audience=?,scene=?,edited=?,marketing=?'+(keep?'':',thumb=?,photo=?')+' WHERE id=? AND edited=?').run(...fields,now,info,...(keep?[]:[thumb,photo]),id,d.edited)

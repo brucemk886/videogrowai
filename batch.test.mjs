@@ -6,47 +6,33 @@ const drain=(db,studio,limit)=>runQueue(db,studio,limit,false)
 import {products,productSchema} from './products.mjs'
 import {randomUUID} from 'node:crypto'
 import {studioService} from './studio-service.mjs'
-test('product profile is text-only, reused on discount edits, refreshed on fact changes',async t=>{
+test('creator brief accepts 400 characters and product saves never call AI',async t=>{
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
  db.exec(productSchema)
  let calls=0
- const handle=studioService(db,async(url,options)=>{
-   const parts=JSON.parse(options.body).contents[0].parts
-   assert.equal(parts.length,1)
-   assert.deepEqual(Object.keys(JSON.parse(parts[0].text)),['benefit','description'])
-   calls++
-   const text=JSON.stringify({facts:'steel cup',usage:'pour',limits:'not for heat'})
-   return Response.json({candidates:[{content:{parts:[{text}]},finishReason:'STOP'}]})
- },{},'mock')
+ const handle=studioService(db,async()=>{calls++;throw Error('unexpected request')},{},'mock')
  const call=(op,d={})=>handle('/studio/product'+op,d,{role:'admin'},async()=>{})
  const photo='data:image/jpeg;base64,/9j/AA=='
- const data={name:'Cup',sku:'000123',benefit:'portable',description:'Stainless steel',offer:{discount:'20'},photo,thumb:photo}
- for(const key of ['name','sku','benefit','description'])await assert.rejects(call('-save',{...data,[key]:' '}))
+ const data={name:'Cup',sku:'000123',benefit:'杯'.repeat(399)+'☕',offer:{discount:'20'},photo,thumb:photo}
+ for(const key of ['name','sku','benefit'])await assert.rejects(call('-save',{...data,[key]:' '}))
  await assert.rejects(call('-save',{...data,offer:{discount:'100'}}),/减价/)
- await assert.rejects(call('-save',{...data,description:'a'.repeat(10001)}))
+ await assert.rejects(call('-save',{...data,benefit:data.benefit+'a'}),/400/)
  await call('-save',data)
  const read=async()=>(await call('s')).items[0]
  const p=await read()
- assert.match(p.profile,/Stainless steel/)
- assert.equal(calls,0)
- const description='A'.repeat(10000)
- await call('-save',{...p,description})
+ assert.equal(p.benefit,data.benefit)
+ assert.equal(p.offer.discount,'20')
+ db.prepare('UPDATE products SET marketing=?').run(JSON.stringify({profile:'old brief',description:'x'.repeat(900)}))
+ const old=await read()
+ assert.equal(old.profile,'old brief')
+ await call('-save',{...old,benefit:'updated',offer:{}})
+ await assert.rejects(call('-save',{...old,benefit:'stale'}))
  const updated=await read()
- assert.equal(updated.description,description)
- assert.match(updated.profile,/not for heat/)
- assert.deepEqual(updated.offer,data.offer)
- assert.equal(calls,1)
- await call('-save',{...updated,offer:{discount:'30'}})
- assert.equal(calls,1)
- await assert.rejects(call('-save',{...updated,benefit:'stale'}))
- assert.equal(calls,1)
- await call('-save',{...await read(),benefit:'insulated',offer:{}})
- assert.equal(calls,2)
- assert.equal((await read()).offer,undefined)
- await call('-save',{...await read(),description:'x'.repeat(900),manualProfile:'manual'})
- assert.equal(calls,2)
- assert.equal((await read()).profile,'manual')
+ assert.equal(updated.benefit,'updated')
+ assert.equal(updated.profile,undefined)
+ assert.equal(updated.offer,undefined)
+ assert.equal(calls,0)
 })
 test('batch ownership, idempotency, controls, concurrency, reconciliation and revoked permissions',async t=>{
  const db=new DatabaseSync(':memory:')

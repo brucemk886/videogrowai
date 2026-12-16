@@ -575,10 +575,7 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .conversionPanel,.offerFields{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
 .conversionPanel{padding:14px 0 0;border-top:1px solid var(--line)}
 .conversionPanel>small,.conversionPanel .offerFields{grid-column:1/-1;margin:0}
-.profileEditor{margin:10px 0;font-size:14px}
-.profileEditor summary{font-weight:600;cursor:pointer;color:var(--accent);margin-bottom:8px}
-.prodFields textarea[name=description],.prodFields textarea[name=manualProfile]{min-height:128px;height:138px}
-.prodFields textarea[name=benefit]{min-height:76px;height:84px}
+.prodFields textarea[name=benefit]{min-height:160px;height:190px;line-height:1.6}
 .profileHint{display:block;line-height:1.6}
 .offerFields{grid-template-columns:repeat(3,minmax(0,1fr));background:#f6f7fc;border-radius:10px;padding:12px}
 .conversionPanel label,.prodFields .offerFields label{min-width:0;display:grid;gap:6px;font-size:13px;margin:0}
