@@ -195,6 +195,11 @@ try{
    const day=albumTimes($('albumStart').value,30,8)
    if(day[7]-day[0]!==7*1800||!slots()[6].includes('12:00'))throw Error('continuous slots')
    $('caption').value='edited first'
+   if(!$('photoSound').hidden||!$('albumVolume').disabled)throw Error('unexpected sound controls')
+   $('albumSoundLink').value='https://www.tiktok.com/@demo/video/123456789?test=1'
+   $('albumSoundLink').dispatchEvent(new Event('input'))
+   if($('albumVolume').disabled||$('albumVolume').value!=='80')throw Error('missing volume')
+   $('albumVolume').value='35'
    $('albumSlots').children[1].click()
    if($('productTitle').value!=='Second'||$('productId').value!=='123')throw Error('title binding')
    $('productTitle').value='Manual'
@@ -209,6 +214,8 @@ try{
  for(const [k,i] of [2,0,3,1,4,5,6].entries()){
    const task=batch[k]
    assert.equal(task.videoTitle,'Title '+i)
+   assert.equal(task.videoId,'https://www.tiktok.com/@demo/video/123456789?test=1')
+   assert.equal(task.sameVideoVolume,35)
    assert.equal(task.videoDesc,k?'Text '+i+'\n#tag':'edited first')
    assert.equal(task.productId,'123')
    assert.equal(task.productTitle,k===1?'Manual':k%2?'Second':'First')

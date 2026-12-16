@@ -398,6 +398,12 @@ function openAlbumSchedule(groups){
  const start=new Date(Math.ceil(Date.now()/60000)*60000+10*60000)
  $('albumStart').value=new Date(+start-start.getTimezoneOffset()*60000).toISOString().slice(0,16)
  $('albumGap').value=30
+ const link=$('albumSoundLink'),volume=$('albumVolume')
+ link.value=''
+ link.disabled=false
+ volume.value=80
+ link.oninput=()=>{volume.disabled=!link.value.trim()}
+ link.oninput()
  for(const id of ['albumStart','albumGap']){
    $(id).disabled=false
    $(id).oninput=$(id).onchange=previewAlbumTimes
@@ -430,7 +436,8 @@ async function sendAlbumSchedule(common){
  const tasks=batch.rows.map((row,i)=>({...common,productTitle:row.productTitle||undefined,videoTitle:row.title.trim(),videoDesc:row.caption,scheduleAt:times[i],sources:row.items.map(({id,index})=>({id,index}))}))
  const invalid=tasks.findIndex(t=>t.videoDesc.length>4000||t.videoTitle.length>90||!t.sources.length)
  if(invalid>=0)return msg('请核对图集 '+(invalid+1)+' 的图片及文案长度')
- if(!confirm(['确认向 '+common.name+' 提交 '+tasks.length+' 条独立图集？',new Date(times[0]*1000).toLocaleString()+' 至 '+new Date(times.at(-1)*1000).toLocaleString(),common.productId?'全部挂载商品 '+common.productId:'不挂载商品','任务可能消耗 GeeLark 额度。请保持页面打开直到提交完成。'].join('\n')))return
+ const sound=common.videoId?'全部拍同款 · 音量 '+common.sameVideoVolume+'%\n'+common.videoId:'本批不拍同款'
+ if(!confirm(['确认向 '+common.name+' 提交 '+tasks.length+' 条独立图集？',new Date(times[0]*1000).toLocaleString()+' 至 '+new Date(times.at(-1)*1000).toLocaleString(),common.productId?'全部挂载商品 '+common.productId:'不挂载商品',sound,'任务可能消耗 GeeLark 额度。请保持页面打开直到提交完成。'].join('\n')))return
  if(times[0]*1000<=Date.now())return msg('起始时间已过，请重新设置')
  batch.locked=busy=$('editor').inert=$('connect').disabled=true
  let sent=0
@@ -455,7 +462,7 @@ async function sendAlbumSchedule(common){
  }finally{
    busy=$('editor').inert=$('connect').disabled=false
    $('submitBtn').disabled=true
-   for(const id of ['albumStart','albumGap'])$(id).disabled=true
+   for(const id of ['albumStart','albumGap','albumSoundLink','albumVolume'])$(id).disabled=true
    msg('已提交 '+sent+' / '+tasks.length+' 条。'+(sent===tasks.length?'执行结果请查看发布记录。':'请悬停查看失败原因并核对发布记录。未自动重试，避免重复发布。'))
    refresh()
  }

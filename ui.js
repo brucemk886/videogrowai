@@ -256,7 +256,8 @@ $('sameSound').onchange=()=>{
 }
 function photoMode(on){
  $('editor').classList.toggle('photoMode',on)
- $('switchVideo').hidden=$('photoFields').hidden=$('photoSound').hidden=$('photoPreview').hidden=!on
+ $('switchVideo').hidden=$('photoFields').hidden=$('photoPreview').hidden=!on
+ $('photoSound').hidden=!on||!!albumSchedule
  $('materialHeading').textContent=on?'图文素材':'视频素材'
  $('mediaPreviewHeading').textContent=on?'图文预览':'视频预览'
  $('descLabel').textContent=on?'图集文案':'视频文案'
@@ -308,7 +309,7 @@ function resetPicked(){
    $('albumSchedule').hidden=true
    $('albumSlots').replaceChildren()
    $('timeRow').hidden=$('timeLabel').hidden=false
-   for(const id of ['albumStart','albumGap'])$(id).disabled=true
+   for(const id of ['albumStart','albumGap','albumSoundLink','albumVolume'])$(id).disabled=true
    $('submitBtn').disabled=false
    $('caption').value=''
    update()
@@ -553,10 +554,13 @@ $('editor').onsubmit=async e=>{
  if(photo){
    data.kind='image';delete data.video
    data.videoTitle=$('galleryTitle').value.trim()
-   if($('sameSound').checked){
-     data.videoId=$('soundLink').value.trim()
-     data.sameVideoVolume=Number($('soundVolume').value)
-     if(!data.videoId||!$('soundVolume').value)return msg('请填写同款视频链接或 ID 和音量')
+   const link=$(albumSchedule?'albumSoundLink':'soundLink').value.trim()
+   if(albumSchedule?link:$('sameSound').checked){
+     const volume=$(albumSchedule?'albumVolume':'soundVolume').value
+     if(!link||!/^\d+$/.test(volume)||Number(volume)>100)return msg('请填写同款视频链接或 ID 和 0–100 的整数音量')
+     if(!/^\d{1,32}$/.test(link)&&!/^https:\/\/(?:(?:www|m|vm|vt)\.)?tiktok\.com\/(?:[^?#]*\/video\/\d{1,32}|(?:t\/)?[a-z0-9_-]+)\/?(?:[?#].*)?$/i.test(link))return msg('请填写有效的 TikTok 视频链接或视频 ID')
+     data.videoId=link
+     data.sameVideoVolume=Number(volume)
    }
  }else if(upload?!file:!/^https:\/\//i.test(data.video))return msg('请先选择视频或填写 HTTPS 直链')
  if(trigger.disabled)return msg('正在同步发布账号，请稍候')
