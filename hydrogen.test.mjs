@@ -183,3 +183,49 @@ test('import a fenced album without calling Kie, keeping quoted copy and removin
  await assert.rejects(run(3),/不完整/)
  await assert.rejects(run(4,'user'),{status:403})
 })
+
+test('saved topics are scoped, validated and counted only after successful full album planning',async t=>{
+ const {topicSchema}=await import('./album-topics.mjs')
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ db.exec(productSchema)
+ db.exec(topicSchema)
+ db.exec("INSERT INTO products(id,name,photo,edited) VALUES('p','cup','data:image/jpeg;base64,/9j/AA==',1),('other','other','data:image/jpeg;base64,/9j/AA==',1)")
+ const user={id:'me',role:'user',policy:{features:['image']}}
+ const topic={name:'Horchata',body:'米'.repeat(1500)}
+ const requests=[]
+ let bad=false
+ const run=studioService(db,async(url,opts)=>{
+   const body=JSON.parse(opts.body)
+   requests.push(JSON.parse(body.contents[0].parts[1].text))
+   return stream(fragment(JSON.stringify(bad?{}:{theme:'theme',visual:'scene',prompts:['one','two'],headline:'caption',prompt:'scene',englishPrompt:'scene'})))
+ },{},'mock')
+ const library=(options={},s=user)=>run('/studio/batch-topics',{product:'p',action:'list',...options},s,()=>{})
+ const list=async()=> (await library()).items
+ const other={...user,id:'other'}
+ const album={roles:['first','last'],structure:'story',topic}
+ const generate=extra=>run('/studio/batch-prompts',{kind:'image',product:'p',refs:[0],edited:1,album:{...album,...extra},prompts:['draft'],briefs:['brief']},user,async()=>{})
+ await library({action:'save',items:[topic,topic,{name:'Atole',body:'unrelated'}]})
+ assert.equal((await list()).length,2)
+ assert.equal((await library({},other)).items.length,0)
+ assert.equal((await library({product:'other'})).items.length,0)
+ await assert.rejects(library({}, {...user,policy:{features:['movie']}}),{status:403})
+ await assert.rejects(generate({topic:{...topic,body:topic.body+'x'}}))
+ assert.equal(requests.length,0)
+ bad=true
+ await assert.rejects(generate())
+ bad=false
+ await generate({rewriteIndex:0})
+ assert.ok((await list()).every(x=>x.uses===0))
+ await generate()
+ await generate()
+ assert.deepEqual(requests.at(-1).topic,topic)
+ assert.ok(!JSON.stringify(requests).includes('unrelated'))
+ const item=(await list()).find(x=>x.name===topic.name)
+ assert.equal(item.uses,2)
+ await assert.rejects(library({action:'delete',id:item.id},other))
+ await library({action:'delete',id:item.id})
+ assert.equal((await list()).length,1)
+ await generate()
+ assert.equal((await list()).find(x=>x.name===topic.name).uses,1)
+})

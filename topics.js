@@ -22,6 +22,7 @@ if(can('topics'))(function(){
  <div class="row topicSearch"><input type="search" placeholder="搜索名称、商品 ID 或卖点"><select aria-label="产品"></select></div></div>
  <div class="productBriefCard" hidden><img class="topicHero" alt="产品主图"><div><div class="row"><h2></h2><button class="end">更换产品</button></div>
  <div class="photoNote"></div><small class="refCount"></small></div></div></section>
+ <section class="ideaPanel" hidden></section>
  <section class="albumPanel" hidden></section>
  <section class="strategyPanel"><div class="strategyGroups">
  <button class="strategyCore"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg>核心策略<small></small></button>
@@ -40,7 +41,7 @@ if(can('topics'))(function(){
 </div></div>
  <label>组合方式<select name="mode"><option value="smart">智能组合</option><option value="random">随机组合</option><option value="all">全排列</option></select></label>
  <div class="topicQuantity">任务数量<div><button aria-label="减少任务">−</button><input name="count" aria-label="任务数量" type="number" value="1" min="1" max="30"><button aria-label="增加任务">＋</button></div></div>
- <small class="topicTip"></small><p role="alert"></p><button class="primary planBtn">生成描述词</button><small class="previewHint"></small><button class="templateBtn" hidden>免费查看模板草稿</button>
+ <small class="topicTip"></small><p role="alert"></p><button class="inspectIdeas" hidden>查看发给 AI 的内容</button><button class="primary planBtn">生成描述词</button><small class="previewHint"></small><button class="templateBtn" hidden>免费查看模板草稿</button>
  <details class="combination"><summary>本次组合</summary><div class="topicSummary"></div></details></section></div>`
  const q=sel=>root.querySelector(sel),field=name=>q('[name='+name+']')
  const list=q('select'),search=q('[type=search]'),warn=q('[role=alert]')
@@ -229,7 +230,7 @@ if(can('topics'))(function(){
        if(albumPicks.has(t))albumPicks.delete(t)
        else albumPicks.add(t)
        albumTab=albumPicks.has(t)?i:Math.max(0,blueprints.indexOf(activeAlbums()[0]))
-       if(+field('count').value<albumPicks.size)field('count').value=albumPicks.size
+       if(!customMode&&+field('count').value<albumPicks.size)field('count').value=albumPicks.size
        summary()
      })
      card.setAttribute('aria-pressed',albumPicks.has(t))
@@ -406,7 +407,165 @@ if(can('topics'))(function(){
  const cost=n=>n*(kind==='image'?1:({mini:2,fast:3,standard:5})[field('variant').value]*Number(field('duration').value))
  const msg=e=>warn.textContent=e.message
  function refLimit(){return Math.min(photoCount,kind==='movie'?3:isAlbum()?4:1)}
+ // Keep unsaved selections local to the current product and separate from the saved library.
+ let customMode=false,ideas=[],ideasProduct
+ const sameIdea=(a,b)=>a.name===b.name&&a.body===b.body
+ const ideaCount=()=>ideas.reduce((sum,r)=>sum+r.count,0)
+ const groupCount=()=>isAlbum()&&customMode?ideaCount():Number(field('count').value)
+ function popup(title){
+   const box=node('dialog','','ideaDialog'),head=node('div','','row'),body=node('div'),error=node('p'),bar=node('div','','row ideaBar')
+   const back=btn('关闭',()=>box.close())
+   back.className='end'
+   head.append(node('h2',title),back)
+   error.setAttribute('role','alert')
+   box.append(head,body,error,bar)
+   document.body.append(box);box.onclose=()=>box.remove();box.showModal()
+   const ownerProduct=product.id
+   function action(label,fn,cls=''){
+     const button=btn(label,async()=>{
+       if(box.inert)return
+       error.textContent=''
+       box.inert=true
+       try{
+         if(product?.id!==ownerProduct)throw Error('产品已切换，请重新打开')
+         await fn()
+       }catch(e){error.textContent=e.message}
+       finally{box.inert=false}
+     })
+     button.className=cls
+     return button
+   }
+   return {box,body,bar,error,action}
+ }
+ function joinIdeas(items,index=-1){
+   const next=ideas.slice()
+   if(index>=0)next.splice(index,1)
+   for(const {name,body} of items){
+     if(next.some(r=>sameIdea(r,{name,body}))){
+       if(index>=0)throw Error('本批已包含相同选题')
+       continue
+     }
+     next.splice(index<0?next.length:index,0,{name,body,count:ideas[index]?.count||1})
+   }
+   if(!next.length||next.reduce((n,r)=>n+r.count,0)>30)throw Error('本批最多 30 组，请减少数量后添加')
+   ideas=next;customMode=true;summary()
+ }
+ function editIdea(index=-1,bulk=false,source=ideas[index]){
+   const {box,body,bar,action}=popup(bulk?'批量粘贴选题':index<0?'添加选题':'编辑本批选题')
+   const name=node('input'),text=node('textarea'),counter=node('small')
+   if(!bulk){
+     name.maxLength=100;name.placeholder='例如，Horchata 墨西哥大米肉桂饮'
+     name.value=source?.name||''
+     const label=node('label','选题名称');label.append(name);body.append(label)
+   }
+   const label=node('label',bulk?'每条第一行写名称，其余行写内容，两条之间空一行':'选题内容')
+   text.rows=8;text.value=source?.body||''
+   text.placeholder=bulk?'选题 A\n切入点与镜头要求\n\n选题 B\n故事与场景':'粘贴这条选题的切入点、场景、开头文案和注意事项。商品功能以产品资料为准。'
+   text.oninput=()=>counter.textContent=bulk?'每条名称最多 100 字符，正文最多 1500 字符。':text.value.length+' / 1500 字符'
+   text.oninput();label.append(text);body.append(label,counter)
+   function read(){
+     const blocks=bulk?text.value.trim().split(/\n\s*\n/):[name.value.trim()+'\n'+text.value]
+     if(blocks.length>30)throw Error('每次最多 30 条')
+     return blocks.map((block,i)=>{
+       const [first,...lines]=block.split('\n'),item={name:first.trim(),body:lines.join('\n').trim()}
+       if(!item.name||!item.body||item.name.length>100||item.body.length>1500)throw Error('请检查第 '+(i+1)+' 条的名称和内容长度')
+       return item
+     })
+   }
+   bar.append(action('仅存入选题库',async()=>{
+     await call('topics',{product:product.id,action:'save',items:read()})
+     box.close();q('.ideaNotice').textContent='已保存到当前产品的选题库'
+   }),action(index<0?'加入本批':'更新本批',()=>{joinIdeas(read(),index);box.close()},'primary'))
+   if(source)body.append(node('small','编辑只更新本批，内容变化后成功策划会另存为新选题。'))
+ }
+ function browseIdeas(){
+   const {box,body,bar,error,action}=popup(product.name+' · 我的选题库')
+   const picks=new Map(),id=product.id
+   const add=action('加入本批',()=>{joinIdeas([...picks.values()]);box.close()},'primary')
+   function tally(){add.textContent='加入本批（'+picks.size+'）';add.disabled=!picks.size}
+   async function loadPage(page,remove){
+     const data=await call('topics',{product:id,page,action:remove?'delete':'list',id:remove})
+     if(remove)picks.delete(remove)
+     if(page>1&&!data.items.length)return loadPage(page-1)
+     body.replaceChildren(node('small','按最近使用或保存排序 · 每次成功策划一组记为一次，单张重写不计入。'))
+     const list=node('div','','ideaList')
+     for(const item of data.items){
+       const row=node('div','','row'),label=node('label'),pick=node('input'),content=node('div')
+       pick.type='checkbox';pick.disabled=customMode&&ideas.some(r=>sameIdea(r,item))
+       pick.checked=pick.disabled||picks.has(item.id)
+       pick.onchange=()=>{if(pick.checked)picks.set(item.id,item);else picks.delete(item.id);tally()}
+       content.append(node('strong',item.name),node('small',item.body))
+       label.append(pick,content)
+       row.append(label,node('small',item.uses?'已用 '+item.uses+' 组':'未使用'),action('复制编辑',()=>{box.close();editIdea(-1,false,item)}),action('删除',async()=>{
+         if(confirm('从选题库删除「'+item.name+'」？本批已选内容不受影响。'))await loadPage(page,item.id)
+       }))
+       list.append(row)
+     }
+     if(!data.items.length)list.append(node('p','暂无选题。可以先添加，或在 AI 策划成功后自动入库。'))
+     body.append(list)
+     const prev=action('上一页',()=>loadPage(page-1)),next=action('下一页',()=>loadPage(page+1))
+     prev.disabled=page===1;next.disabled=!data.more
+     tally();bar.replaceChildren(prev,node('small','第 '+page+' 页'),next,add)
+   }
+   body.textContent='正在读取…'
+   loadPage(1).catch(e=>{body.textContent='';error.textContent=e.message})
+ }
+ function drawIdeas(){
+   const panel=q('.ideaPanel')
+   panel.hidden=!isAlbum()||!product
+   if(panel.hidden)return
+   if(ideasProduct!==product.id){ideasProduct=product.id;ideas=[];customMode=false}
+   const head=node('div','','row'),library=btn('我的选题库 ↗',browseIdeas),tabs=node('div','','ideaTabs')
+   library.className='end'
+   head.append(node('h2','选题来源'),library)
+   for(const [i,title] of ['智能选题','自定义选题'].entries()){
+     const b=btn(title,()=>{
+       customMode=!!i
+       if(!customMode&&+field('count').value<albumPicks.size)field('count').value=albumPicks.size
+       summary()
+     })
+     b.setAttribute('aria-pressed',customMode===!!i);tabs.append(b)
+   }
+   panel.replaceChildren(head,tabs)
+   if(!customMode){panel.append(node('small','根据产品和模板自动策划，不写入选题库。'));return}
+   const list=node('div','','ideaList')
+   for(const [i,r] of ideas.entries()){
+     const row=node('div','','row'),text=node('div'),step=node('div','','ideaStep')
+     text.append(node('strong',r.name),node('small',r.body))
+     text.title=r.body
+     const minus=btn('−',()=>{r.count--;summary()}),plus=btn('＋',()=>{r.count++;summary()})
+     minus.disabled=r.count<=1;plus.disabled=ideaCount()>=30
+     step.append(minus,node('span',r.count+' 组'),plus)
+     const remove=btn('×',()=>{ideas.splice(i,1);summary()});remove.title='移出本批'
+     row.append(node('small',String(i+1).padStart(2,'0')),text,step,btn('编辑',()=>editIdea(i)),remove)
+     list.append(row)
+   }
+   const tools=node('div','','row')
+   tools.append(btn('＋ 添加选题',()=>editIdea()),btn('批量粘贴',()=>editIdea(-1,true)),btn('从库中选择',browseIdeas),node('small',ideas.length+' 条 · '+ideaCount()+' 组','end'))
+   panel.append(list,tools,node('small','按列表顺序分组，模板依次轮换。AI 策划成功后自动入库。','ideaNotice'))
+ }
+ function inspectIdeas(groups){
+   const {body}=popup('查看发给 AI 的内容')
+   const menu=node('select'),details=node('div')
+   groups.forEach((g,i)=>menu.add(new Option('图集 '+(i+1)+' · '+(g.topic?.name||'智能选题')+' · '+g.structure,i)))
+   menu.onchange=()=>{
+     const g=groups[menu.selectedIndex]
+     details.replaceChildren()
+     for(const [key,value] of [
+       ['商品资料',g.productName+' · '+g.benefit+'（附主图 1 张）'],
+       ['当前选题',g.topic?g.topic.name+'\n'+g.topic.body:'智能选题'],
+       ['创意与风格',g.rules+'\n'+g.creative.brief],
+       ['逐页分镜',g.roles.map((role,i)=>role+' · '+g.shots[i].shot+' · '+(g.shots[i].useRef?refLimit()+' 张参考图':'不传产品图')).join('\n')],
+       ['末图',g.close.direction+'。'+(g.close.promo?'确认的折扣 '+g.close.promo:'不添加折扣')],
+       ['策划阶段','每组独立请求。附同方向本批已完成组的简短摘要去重，返回中文预览、英文生图指令和目标语言发布文案。'],
+       ['生图阶段','确认后逐张提交英文画面指令、画面短句和对应参考图。末图另加行动引导及适用的折扣。']
+     ])details.append(node('strong',key),node('div',value))
+   }
+   details.className='ideaDetails'
+   body.append(menu,details);menu.onchange()
+ }
  function summary(){
+   drawIdeas()
    q('.refCount').textContent=photoCount?'自动使用'+(refLimit()===photoCount?'全部 ':'前 ')+refLimit()+' 张产品图作为参考':''
 
    const album=isAlbum()
@@ -436,7 +595,8 @@ if(can('topics'))(function(){
    if(all)field('count').value=total
    const needs=album?[]:missing()
    q('.planBtn').disabled=!!needs.length||!product||!photoCount
-   const n=Number(field('count').value)
+   const n=groupCount()
+   q('.topicQuantity').hidden=album&&customMode
    const distribution=n>total?'用完组合后重复搭配，变换开场':all?'每种组合各一条':'每条使用不同组合'
    q('.topicTip').textContent=!product?'请先选择产品':needs.length?'请选择'+needs.map(i=>dimensions[i]).join('、'):!Number.isInteger(n)||n<1||n>30?'每批支持 1–30 条任务':total+' 种组合 · '+n+' 条任务'+(isAdmin?' · 生成预计 '+cost(n)+' 积分':'')+'。'+(total===1&&n>1?'同一组合，变化开场或侧重点':distribution)
    const size=+field('size').value
@@ -470,6 +630,9 @@ if(can('topics'))(function(){
    free.textContent=album?'免费查看模板草稿 / 导入已有结果':'免费查看模板草稿'
    free.hidden=!hasAI
    free.disabled=main.disabled
+   q('.inspectIdeas').hidden=!album||!product
+   q('.inspectIdeas').disabled=main.disabled
+   if(album&&customMode&&!n)q('.topicTip').textContent='请添加选题或从选题库选择'
    q('.previewHint').textContent=(hasAI&&valid?'预计调用 AI 服务 '+(album?n:Math.ceil(n/3))+' 次，按量计费。':'')+'确认提交后才生成'+media
 
  }
@@ -610,16 +773,16 @@ if(can('topics'))(function(){
    for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
    return a
  }
- async function plan(useAI){
+ async function plan(useAI,inspect=false){
    if(!contentLanguage())throw Error('请填写自定义语言')
-   const p=product,n=+field('count').value,mode=field('mode').value,variant=field('variant').value,duration=+field('duration').value
+   const p=product,n=groupCount(),mode=field('mode').value,variant=field('variant').value,duration=+field('duration').value
    const refs=Array.from({length:refLimit()},(_,i)=>i)
    if(!p)throw Error('请先选择产品')
    if(!isAlbum()&&missing().length)throw Error('请补全核心策略')
    if(!Number.isInteger(n)||n<1||n>30)throw Error('每批 1–30 条，请缩小勾选范围或调整数量')
    if(kind==='movie'&&(!Number.isInteger(duration)||duration<4||duration>15))throw Error('请输入 4–15 秒的整数时长')
    if(!refs.length)throw Error('请先确认产品图片已加载')
-   if(isAlbum())return planAlbums(p,n,refs,useAI)
+   if(isAlbum())return planAlbums(p,n,refs,useAI,inspect)
    if(tags.length!==2)throw Error('请等人群和场景加载完成')
    const sets=groups(),total=sets.reduce((a,x)=>a*x.length,1)
    if(!total)throw Error('请为每个维度保留至少一个可用模板')
@@ -703,7 +866,8 @@ if(can('topics'))(function(){
    }
    review({product:p.id,edited:p.edited,kind,refs,variant,duration,batch:crypto.randomUUID(),rows},p.name,useAI,i=>design(offset+i),i=>story(offset+i))
  }
- function planAlbums(p,n,refs,useAI){
+ function planAlbums(p,n,refs,useAI,inspect){
+   const topics=customMode?ideas.flatMap(({name,body,count})=>Array.from({length:count},()=>({name,body}))):[]
    const size=+field('size').value,templates=activeAlbums()
    if(!templates.length||n<templates.length)throw Error('请为每个选中模板至少分配一组')
    const groups=Array.from({length:n},(_,i)=>{
@@ -739,11 +903,12 @@ if(can('topics'))(function(){
      ].filter(Boolean).join('\n')
      const row={topic:t.name,format:t.name,style,people:t===blueprints[1]?'按产品智能匹配':values[0],
        scene:t===blueprints[0]||t===blueprints[3]?values[1]:'按产品智能匹配',key:JSON.stringify([t.name,values,style,mode,creative.angle,close.direction,round]),prompt}
-     const draft=draftCopy(t===blueprints[3],p.name,close)
-     return {row,rules,creative,close,productName:p.name,benefit:productBriefText(p),structure:t.name,labels:t.labels,values,roles,shots,selected:!useAI,ready:false,error:'',theme:t.name,
+     const draft=draftCopy(t===blueprints[3],topics[i]?.name||p.name,close)
+     return {topic:topics[i],row,rules,creative,close,productName:p.name,benefit:productBriefText(p),structure:t.name,labels:t.labels,values,roles,shots,selected:!useAI,ready:false,error:'',theme:t.name,
        draft,...draft,visual:'',headlines:roles.map(()=>''),prompts:shots.map(v=>[t.guide,v.subject+'，'+v.shot,
          values[2]==='实拍素材说明'?comparisonNotes.trim():''].filter(Boolean).join('\n'))}
    })
+   if(inspect)return inspectIdeas(groups)
    reviewAlbums({product:p.id,edited:p.edited,kind:'image',refs,batch:crypto.randomUUID()},groups,p.name,useAI,size)
  }
  function frameBrief(g,j){
@@ -868,6 +1033,12 @@ if(can('topics'))(function(){
          redo.className='end';head.append(redo)
        }
        block.append(head)
+       if(g.topic){
+         const source=node('details','','albumAdvanced')
+         source.append(node('summary','指定选题 · '+g.topic.name),node('div',g.topic.body,'ideaBody'))
+         block.append(source)
+       }
+       if(g.libraryWarning)block.append(node('p',g.libraryWarning))
        block.append(node('div','创意方向 · '+(g.ready&&g.theme!==g.structure?g.theme:g.creative.angle),'albumIdea'),strategy(g))
        if(g.error)block.append(node('p',g.error))
        if(g.error||!g.ready)block.append(importer(g))
@@ -923,7 +1094,7 @@ if(can('topics'))(function(){
                try{
                  const context=g.prompts.map((p,k)=>[g.roles[k],g.headlines[k],p.slice(0,k===j?400:120)])
                  const brief=[frameBrief(g,j),g.theme,g.visual,JSON.stringify(context)].join('\n')
-                 const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles,rewriteIndex:j},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)]})
+                 const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles,topic:g.topic,rewriteIndex:j},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)]})
                  if(g.prompts.some((v,k)=>k!==j&&v.trim()===out.prompt))throw Error('新描述词与其他页重复')
                  g.prompts[j]=description.lastChild.value=out.prompt
                  g.headlines[j]=headline.lastChild.value=out.headline
@@ -958,9 +1129,9 @@ if(can('topics'))(function(){
        list.replaceChildren(strategy(g),node('small','无需再次点击。描述词生成后可预览和编辑，确认提交后才会生成图片。'))
        status.textContent='正在生成第 '+(groups.indexOf(g)+1)+' 组的'+size+' 条描述词'+'…'+(targets.length>1?'（'+(targets.indexOf(g)+1)+' / '+targets.length+' 组）':'')
        try{
-         const avoid=groups.filter(x=>x.ready&&x!==g).map(x=>[x.title,x.headlines[0],x.creative.angle,x.theme].filter(Boolean).join(' · ').slice(0,240))
+         const avoid=groups.filter(x=>x.ready&&x!==g&&(!g.topic||sameIdea(g.topic,x.topic))).map(x=>[x.title,x.headlines[0],x.creative.angle,x.theme].filter(Boolean).join(' · ').slice(0,240))
          const brief=g.shots.map((_,j)=>frameBrief(g,j)).join('\n')
-         const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid})
+         const out=await call('prompts',{...data,album:{structure:g.structure,roles:g.roles,topic:g.topic},prompts:[g.row.prompt],briefs:[brief.slice(0,3000)],avoid})
          applyAlbum(g,out)
          g.error='';done++
        }catch(e){g.error=e.message+(g.ready?'。已保留原稿。':'')}
@@ -1118,6 +1289,7 @@ if(can('topics'))(function(){
    error.setAttribute('role','alert');footer.append(selection,submit);update();modal.append(list,error,footer);document.body.append(modal);modal.onclose=()=>modal.remove();modal.showModal()
    if(useAI)generate(true)
  }
+ q('.inspectIdeas').onclick=()=>{warn.textContent='';plan(false,true).catch(msg)}
  q('.planBtn').onclick=q('.templateBtn').onclick=async e=>{
    const b=e.currentTarget;b.disabled=true;warn.textContent=''
    q('.topicConfig').inert=true

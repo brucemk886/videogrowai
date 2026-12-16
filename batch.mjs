@@ -1,7 +1,8 @@
+import {topicLibrary,topicSchema} from './album-topics.mjs'
 import {randomUUID} from 'node:crypto'
 import {refreshReferences} from './canvas-queue.mjs'
 import {allowed,permit} from './permissions.mjs'
-export const batchSchema=[
+export const batchSchema=[topicSchema,
  "CREATE TABLE IF NOT EXISTS creative_tags(owner TEXT,product TEXT,config TEXT NOT NULL,PRIMARY KEY(owner,product))",
  "CREATE TABLE IF NOT EXISTS creative_queue(id TEXT PRIMARY KEY,owner TEXT,batch TEXT,kind TEXT,product TEXT,plan TEXT,state TEXT,created INTEGER,touched INTEGER,error TEXT DEFAULT '')",
  "CREATE INDEX IF NOT EXISTS creative_state ON creative_queue(state,touched)",
@@ -23,6 +24,7 @@ export async function batches(db,path,d,s){
  const stmt=q=>db.prepare(q)
  const scope="owner=? AND kind IN ("+kinds.map(()=>'?').join(',')+")"
  const params=[s.id,...kinds]
+ if(path==='/studio/batch-topics')return topicLibrary(db,d,s)
  if(path==='/studio/batch-tags'){
    check(typeof d.product==='string'&&await stmt('SELECT 1 FROM products WHERE id=?').get(d.product),'产品已删除，请重新选择')
    if(d.config!==undefined){
