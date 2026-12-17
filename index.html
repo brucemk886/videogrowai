@@ -65,16 +65,12 @@
 </div>
 <div class="row"><small id="oneAnchor"></small><button id="joinOne" hidden>加入项目</button><button id="moreOne" hidden>更多项目</button><button id="moreAccounts" hidden>更多账号</button></div>
 <div class="oneGrid"><label>起始时间<input type="datetime-local" id="oneStart"></label><label>间隔（分钟）<input type="number" min="1" step="1" id="oneGap" value="30"></label></div>
+<div id="oneSchedule" hidden><div class="row"><strong>预计发布时间</strong><small id="oneZone" class="end"></small></div><div id="oneSlots" aria-live="polite"></div></div>
 <small>按本地时间排期。单条留空可立即发布，批量请设置起始时间。视频将标记为 AI 生成及商业合作内容，关闭评论、合拍和拼接。</small>
 </div>
 <p role="status" id="oneMsg"></p>
 </section>
 <section><div class="row"><h2 id="oneCount">视频素材</h2><a class="end" href="#results">去生成结果选择视频 →</a></div>
-<div id="oneCopy">
-<div class="row"><label for="oneDefault">默认视频文案</label><small id="defaultCount" class="end">0 / 2200</small></div>
-<textarea id="oneDefault" maxlength="2200" placeholder="可提前填写视频描述和 #话题标签，选择素材后自动填入没有文案的视频"></textarea>
-<div class="row"><small>优先保留每条视频自带的文案。修改默认文案后，可填入仍为空的文案框。</small><button class="end" id="fillCopy">填入空白文案</button></div>
-</div>
 <div id="oneRows"></div>
 <div class="row"><a href="#history">查看发布记录</a><button id="sendOne" disabled class="primary end">确认发布</button></div>
 </section>
