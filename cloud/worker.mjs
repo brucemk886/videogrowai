@@ -1,3 +1,4 @@
+import {onePublish} from './one-publish.mjs'
 import {manageMuse,museRoute,dispatchMuse} from './muse-hooks.mjs'
 import {WorkerEntrypoint} from 'cloudflare:workers'
 import {dispatchImages,executeImage,collectImages,recheckImage} from './canvas.mjs'
@@ -59,7 +60,7 @@ export default {
      const html=site[s&&!s.reset?'/index.html':'/login.html']
      const rights=features.filter(k=>allowed(s,k))
      const scripts=['image','movie'].filter(k=>rights.includes(k)).map(k=>'<script src="/'+k+'.js"></script>').join('')
-     return new Response(html.replace('<!--creative-->',scripts).replace('<html ', '<html data-script-ai="'+Number(!!env.KIE_API_KEY?.trim())+'" data-features="'+rights.join(',')+'" data-session="'+(s?.nonce||'')+'" data-role="'+(s?.role||'')+'" data-name="'+(s?.name||'')+'" '),{headers})
+     return new Response(html.replace('<!--creative-->',scripts).replace('<html ', '<html data-tkai="'+Number(!!env.TKAI)+'" data-script-ai="'+Number(!!env.KIE_API_KEY?.trim())+'" data-features="'+rights.join(',')+'" data-session="'+(s?.nonce||'')+'" data-role="'+(s?.role||'')+'" data-name="'+(s?.name||'')+'" '),{headers})
    }
    check(req.headers.get('origin')===url.origin&&req.headers.get('x-studio')==='1','来源无效',403)
    const size=Number(req.headers.get('content-length'))
@@ -76,6 +77,8 @@ export default {
    check(s&&s.nonce===req.headers.get('x-session'),'请重新登录',401)
    const verify=async()=>check((await access.session())?.nonce===s.nonce,'请重新登录',401)
    const admin=s.role==='admin'
+   if(path==='/one-publish')return send(await onePublish({s,d,db,v,bridge:env.TKAI,verify,
+     download:ref=>studioService(db,cloudRequest,v,env.KIE_API_KEY,true,env)('/studio/download',ref,s,verify)}))
    if(path.startsWith('/studio/')){
      if(['/studio/canvas-start','/studio/canvas-poll'].includes(path))return send({error:'已切换至云端自动生成，请刷新页面'},409)
      check(!s.reset,'请先修改初始密码',403)

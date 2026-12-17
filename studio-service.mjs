@@ -255,7 +255,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
        const file=await env.MUSE_MEDIA.get('videos/'+url.pathname.split('/').pop())
        check(file,'Muse 视频已失效')
        await verify()
-       return {stream:file.body}
+       return {stream:file.body,size:file.size}
      }
      if(job.version==='muse')muse.media(href)
      else check(!url.port&&/\.(tiktokcdn(-us|-eu)?|tiktok|tiktokv|byteoversea|byteimg|ibyteimg|ibytedtos|bytepluscdn|bytevod|bytedance|ttwstatic)\.com$/.test(url.hostname),'暂不支持该视频域名，请打开视频后另存')
@@ -263,7 +263,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      const mime=response?.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
      check(response?.status===200&&response.body&&['video/mp4','application/mp4','application/octet-stream','binary/octet-stream'].includes(mime),'视频下载失败，请在生成结果中更新链接后重试')
      await verify()
-     return {stream:response.body}
+     return {stream:response.body,size:Number(response.headers.get('content-length'))}
    }
    if(path==='/studio/result-image'){
      permit(allowed(s,'image')&&allowed(s,'publish'))

@@ -729,3 +729,24 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .ideaPanel select.variantQty{width:auto;max-width:150px;padding:7px 10px;font-size:13px}
 .variantList label strong{color:#26355c}
 .variantList label{margin:0}
+
+#channels{margin-bottom:16px;padding:14px 20px}
+#anchorPanel section{margin-bottom:16px}
+#oneCode{max-width:360px}
+.oneGrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:14px 0}
+.oneGrid label{min-width:0}
+.oneGrid :is(select,input){display:block;margin-top:7px;width:100%}
+#oneAnchor,#oneMsg{overflow-wrap:anywhere;color:#5650bc}
+#oneRows article{display:grid;grid-template-columns:92px 1fr;gap:18px;padding:16px 0;border-top:1px solid #e9ecf6}
+#oneRows video{width:92px;height:148px;object-fit:contain;background:#151829;border-radius:10px}
+#oneRows textarea{width:100%;margin:8px 0 0;height:94px}
+#oneRows small{white-space:pre-wrap}
+#oneHistory{margin-bottom:24px;overflow:auto}
+#oneHistory .row{margin-bottom:10px}
+#editor[hidden],#channels[hidden]{display:none}
+
+#channels button,#anchorPanel .primary{width:auto;margin-top:0;padding:9px 16px}
+#channels strong{white-space:nowrap;margin-right:8px}
+#oneHistory{padding:20px 22px;border-bottom:1px solid #e9ecf6}
+#anchorPanel .primary.end{margin-left:auto}
+#oneRows textarea{min-height:96px}

@@ -36,6 +36,10 @@ if(can('results')){
  const publishButton=$('publishSelected')
  $('selectionBar').hidden=false
  publishButton.hidden=!can('publish')
+ const anchorButton=$('anchorSelected')
+ if(anchorButton)anchorButton.onclick=()=>{
+   if(!busy&&!preparing&&window.openAnchors?.([...chosen.values()])){chosen.clear();selection()}
+ }
  const remove=$('deleteSelected')
  function selection(){
    const keys=[...chosen.keys()],image=chosen.values().next().value?.kind==='image'
@@ -67,6 +71,7 @@ if(can('results')){
      publish.disabled=preparing||!available||selected.length!==n
      publish.textContent=n?'发布已选 '+n+' 张':'发布图集'
    }
+   if(anchorButton)anchorButton.hidden=!window.openAnchors||deleteOnly||image||!keys.length||preparing
    remove.hidden=!keys.length
    remove.disabled=preparing
    $('batchGallery').hidden=!can('publish')||deleteOnly||!!album||!image||keys.length<2
@@ -102,6 +107,7 @@ if(can('results')){
    if(busy)return notice('请等待当前发布任务完成')
    const items=[...chosen.values()].filter(v=>onlyAlbum===undefined||v.album?.id===onlyAlbum)
    if(!items.length||items.some(v=>v.index===-1))return
+   window.useCloudChannel?.()
    const album=items[0].album
    if(album){
      const groups=new Map()

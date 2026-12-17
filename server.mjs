@@ -78,7 +78,7 @@ export function app(request=fetch,initial=process.env.GEELARK_TOKEN?.trim(),conf
        return res.end(html.replace('<!--creative-->',scripts).replace('<html ', '<html data-script-ai="'+Number(!!process.env.KIE_API_KEY?.trim())+'" data-features="'+rights.join(',')+'" data-session="'+(s?.nonce||'')+'" data-role="'+(s?.role||'')+'" data-name="'+(s?.name||'')+'" '))
      }
      if(req.method==='GET'&&['/image.js','/movie.js'].includes(path))permit(allowed(s,path.slice(1,-3)))
-     if(req.method==='GET' && ['/image.js','/movie.js','/ui.js','/panel.js','/studio.js','/results.js','/products.js','/topics.js','/gallery.js','/panel.css','/symphony.css','/login.js'].includes(path)){
+     if(req.method==='GET' && ['/image.js','/movie.js','/ui.js','/panel.js','/studio.js','/results.js','/products.js','/topics.js','/gallery.js','/anchor.js','/panel.css','/symphony.css','/login.js'].includes(path)){
        res.setHeader('Content-Type',(path==='/'?'text/html':path.endsWith('.css')?'text/css':'text/javascript')+'; charset=utf-8')
        return res.end(await readFile(new URL(path==='/'?'index.html':path.slice(1),import.meta.url)))
      }

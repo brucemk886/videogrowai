@@ -34,7 +34,7 @@
 <div id="results" hidden>
 <section class="resultTools">
 <div class="row"><select id="resultAccount" aria-label="生成账号"></select><select id="resultSource" aria-label="生成来源"><option value="">全部来源</option><option value="queue">批量队列</option><option value="single">单独生成</option></select><select id="resultKind" aria-label="素材类型"><option value="">全部类型</option></select><select id="resultPublication" aria-label="发布状态"><option value="unpublished">未发布</option><option value="published">已发布</option><option value="all">全部状态</option></select><button id="resultRefresh" class="green">刷新进度</button></div>
-<div class="row" id="selectionBar" hidden><span id="selectedCount"></span><button id="clearSelected" class="end">清空</button><button id="deleteSelected" hidden>删除所选</button><button id="batchGallery" hidden>分组配图</button><button id="publishSelected">发布</button></div>
+<div class="row" id="selectionBar" hidden><span id="selectedCount"></span><button id="clearSelected" class="end">清空</button><button id="deleteSelected" hidden>删除所选</button><button id="batchGallery" hidden>分组配图</button><button hidden id="anchorSelected">挂锚点发布</button><button id="publishSelected">发布</button></div>
 <div role="status" id="resultNotice"></div>
 </section>
 <div id="resultCards"></div>
@@ -45,6 +45,30 @@
 <div id="image" hidden></div>
 <div id="movie" hidden></div>
 <div hidden id="publish">
+<section hidden id="channels" class="row"><strong>发布渠道</strong><button id="cloudChannel" class="primary">云手机发布</button><button id="anchorChannel">TikTok One · 挂锚点</button></section>
+<div id="anchorPanel" hidden>
+<section>
+<div class="row"><h2>挂锚点发布</h2><small id="oneIdentity"></small><button class="end" id="oneReload">刷新</button><button id="unlinkOne" hidden>解除绑定</button></div>
+<div id="pairOne" hidden>
+<p>登录 TKAI Tool 并同意授权，将一次性授权码粘贴到这里。授权码 5 分钟内有效。</p>
+<div class="row"><a href="https://tkaitool.com/api/one-tool/videogrow" target="_blank" rel="noopener noreferrer">获取授权码 ↗</a><input type="password" autocomplete="off" id="oneCode" placeholder="一次性授权码" maxlength="48"><button class="primary" id="linkOne">连接</button></div>
+</div>
+<div hidden id="oneSettings">
+<div class="oneGrid">
+<label>发布账号<select id="oneCreator"></select></label>
+<label>推广项目<select id="oneCampaign"></select></label>
+</div>
+<div class="row"><small id="oneAnchor"></small><button id="joinOne" hidden>加入项目</button><button id="moreOne" hidden>更多项目</button><button id="moreAccounts" hidden>更多账号</button></div>
+<div class="oneGrid"><label>起始时间<input type="datetime-local" id="oneStart"></label><label>间隔（分钟）<input type="number" min="1" step="1" id="oneGap" value="30"></label></div>
+<small>按本地时间排期。单条留空可立即发布，批量请设置起始时间。视频将标记为 AI 生成及商业合作内容，关闭评论、合拍和拼接。</small>
+</div>
+<p role="status" id="oneMsg"></p>
+</section>
+<section><div class="row"><h2 id="oneCount">视频素材</h2><a class="end" href="#results">去生成结果选择视频 →</a></div>
+<div id="oneRows"></div>
+<div class="row"><a href="#history">查看发布记录</a><button id="sendOne" disabled class="primary end">确认发布</button></div>
+</section>
+</div>
 <form id="editor"><section>
 <div class="row"><h2 id="materialHeading">视频素材</h2><button type="button" id="switchVideo" class="end" hidden>切换到视频</button><button type="button" class="end green" id="mode">使用链接</button></div>
 <div id="albumSchedule" hidden>
@@ -116,7 +140,7 @@
 <section><div class="row"><h2 id="mediaPreviewHeading">视频预览</h2><small class="end">9 : 16</small></div>
 <div class="phone"><svg class="art" viewBox="0 0 260 462" id="art"></svg><img id="photoPreview" hidden referrerpolicy="no-referrer" alt="图集预览"><video id="video" playsinline loop></video><div class="top">关注　｜　 <strong>推荐</strong></div><div class="center"><button type="button" id="play">▶</button><div id="hint">等待添加视频</div></div><div class="actions">♡<br>◉<br>➤</div><div class="bottom"><strong id="name">@ TikTok</strong><div id="copy">视频文案将在这里显示</div>♫　原声</div></div>
 <p style="text-align:center">预览仅供参考 · 请确认目标账号</p></section></form>
-</div><section id="history" hidden><div class="row"><h2>发布记录</h2><small>当前用户 · 最近 100 条</small><small role="status" id="historySync"></small><button id="refresh" class="end">刷新状态</button></div><div id="historyList" tabindex="0" role="region" aria-label="发布记录表格"><p>暂无发布记录</p></div></section>
+</div><section id="history" hidden><div hidden id="oneHistory"><div class="row"><h2>TikTok One · 挂锚点发布</h2><small id="oneSync"></small><button class="end" id="syncOne">刷新状态</button></div><div id="oneTasks"></div></div><div class="row"><h2>发布记录</h2><small>当前用户 · 最近 100 条</small><small role="status" id="historySync"></small><button id="refresh" class="end">刷新状态</button></div><div id="historyList" tabindex="0" role="region" aria-label="发布记录表格"><p>暂无发布记录</p></div></section>
 <div id="videos" hidden>
 <section><h2>作品表现</h2><p>手动录入 TikTok 作品的累计数据，保存在当前用户下。再次录入相同作品链接可更新数据。</p>
 <form id="entry"><input name="link" type="url" required placeholder="作品链接 https://…" pattern="https://.+" aria-label="作品链接"><input name="author" required placeholder="@账号" aria-label="账号"><input type="number" name="views" min="0" required placeholder="播放" aria-label="播放"><input type="number" name="likes" min="0" required placeholder="点赞" aria-label="点赞"><input type="number" name="comments" min="0" required placeholder="评论" aria-label="评论"><input type="number" name="shares" min="0" required placeholder="分享" aria-label="分享"><button class="green">保存</button></form></section>
@@ -169,5 +193,5 @@
 <p id="groupSummary"></p><p>分组可多选，账号自动去重。保存后用户需重新登录。</p>
 <div id="rightsError" role="alert"></div><button class="primary">保存权限</button>
 </form></dialog>
-<script src="/ui.js"></script><script src="/panel.js"></script><script src="/products.js"></script><script src="/topics.js"></script><script src="/studio.js"></script><!--creative--><script src="/gallery.js"></script><script src="/results.js"></script></html>
+<script src="/ui.js"></script><script src="/panel.js"></script><script src="/products.js"></script><script src="/topics.js"></script><script src="/studio.js"></script><!--creative--><script src="/gallery.js"></script><script src="/anchor.js"></script><script src="/results.js"></script></html>
 
