@@ -272,6 +272,8 @@ try{
  await page.addScriptTag({content:studio.slice(studio.indexOf('function referenceUploader('),studio.indexOf('function mountStudio('))})
  await page.addScriptTag({content:'function mountStudio(kind,html){document.getElementById(kind).innerHTML=html}\n'+readFileSync('movie.js','utf8')})
  await page.evaluate(async()=>{
+   if(document.querySelectorAll('.movieResults[href="#results"]').length!==2||$('gen-result-card')||$('gen-wait'))throw Error('unexpected movie controls')
+   if(document.querySelectorAll('.videoDownload').length!==5)throw Error('missing downloads')
    const el=id=>$('gen-'+id)
    mountMuse(el,()=>{throw Error('unexpected submission')},()=>{},()=>{})
    const old=api

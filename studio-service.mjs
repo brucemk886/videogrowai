@@ -384,7 +384,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
        else if(!admin&&row.profileOwner!==s.id){row.accountId=null;row.name=null}
        delete row.profileOwner
      }
-     return {canvasPending,channels,total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,channel:row.channel,originalId:row.originalId,accountId:row.accountId,name:row.name,submitter:row.submitter,active:row.channel==='muse'?muse.available(s):!!row.accountId}))}
+     return {canvasPending,channels,total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,canStopMuse:row.owner===s.id&&row.version==='muse-hook',channel:row.channel,originalId:row.originalId,accountId:row.accountId,name:row.name,submitter:row.submitter,active:row.channel==='muse'?muse.available(s):!!row.accountId}))}
    }
    const kind=d.kind
    permit(['image','movie'].includes(kind)&&allowed(s,kind))

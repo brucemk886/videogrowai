@@ -59,6 +59,7 @@ mountStudio("movie", `
         <p id="gen-muse-draft" hidden></p>
         <p id="gen-muse-status" role="status">正在读取 Muse 配置…</p>
         <button type="button" class="btn btn-primary" id="gen-muse-submit" disabled>使用 Muse 生成视频</button>
+        <a href="#results" class="btn btn-outline movieResults">查看生成结果 →</a>
       </div>
       <div class="card" id="gen-symphony">
         <div class="card-title">🎬 生成设置</div>
@@ -153,23 +154,14 @@ mountStudio("movie", `
           <textarea class="form-textarea" id="gen-prompt" placeholder="描述你想要生成的视频内容...&#10;例: Create a 5 second TikTok ad showing a portable blender making a smoothie in a modern kitchen."></textarea>
         </div>
 
-        <div class="form-group" id="gen-wait-group">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-            <input type="checkbox" id="gen-wait" checked> 等待生成完成（可能需要 1-5 分钟）
-          </label>
-        </div>
-
         <div class="creditSummary" aria-live="polite"><div><small>账号可用积分</small><strong class="wallet">—</strong></div><div><small>本次预计消耗</small><strong class="cost"></strong></div><div><small>预计剩余</small><strong class="left">—</strong></div><button class="btn btn-outline refreshBalance" type="button">刷新积分</button></div>
         <div class="form-hint billingNote"></div>
         <div role="status" class="notice"></div>
         <button class="btn btn-primary" id="gen-submit">
           🎬 开始生成
         </button>
+        <a href="#results" class="btn btn-outline movieResults">查看生成结果 →</a>
       </div>
 
-      <div class="card" id="gen-result-card" style="display:none">
-        <div class="card-title">📦 生成结果 <button class="btn btn-outline btn-sm sync">刷新</button></div>
-        <div id="gen-result"></div>
-      </div>
     </div>
 `)

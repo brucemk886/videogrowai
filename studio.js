@@ -325,7 +325,7 @@ function mountMuse(el,call,reload,removeResult){
        else await call('muse-create',{prompt,size,duration,images})
      }
      draftNote.hidden=true;originalCount=0;processingDraft=false
-     status.textContent='已提交 '+sent+' 条视频，生成进度将在下方和「生成结果」中更新。'
+     status.textContent='已提交 '+sent+' 条视频，请在「生成结果」查看进度。'
      await reload().catch(()=>{status.textContent='已提交，请在生成结果中刷新查看。'})
    }catch(e){status.textContent='已确认提交 '+sent+' / '+count+' 条。'+e.message+'。已停止后续提交，请先核对任务记录再重试。'}
    finally{sending=el('muse-count').disabled=files.disabled=platform.disabled=el('channel').disabled=false;button.disabled=!ready}
@@ -376,7 +376,7 @@ function mountStudio(kind,html){
    refs.value=images().filter(v=>v!==url).join('\n')
    update()
  })
- let jobs=[],accounts=[],submitting=false,reading=false,uploading=false,round=0
+ let jobs=[],accounts=[],submitting=false,uploading=false,round=0
  const selected=()=>accounts.find(a=>a.accountId===picker.value)
  const type=()=>imageMode?'I2I':method.value
  const max=()=>({I2I:4,T2V:0,I2V:2,R2V:9})[type()]
@@ -479,7 +479,7 @@ function mountStudio(kind,html){
    if(quantity)quantity.disabled=submitting
    submit.textContent=submitting?'正在提交…':imageMode?'生成 '+imageCount()+' 张图片':videoCount()>1?'生成 '+videoCount()+' 条视频':buttonText
    picker.disabled=uploading||submitting||!accounts.length
-   for(const b of panel.querySelectorAll('button.btn-sm:not(.sync)'))b.disabled=!a||uploading||submitting||!!queue.length||(!a.web&&!b.closest('#gen-reference-videos-group'))
+   for(const b of panel.querySelectorAll('button.btn-sm'))b.disabled=!a||uploading||submitting||!!queue.length||(!a.web&&!b.closest('#gen-reference-videos-group'))
  }
  function clearAssets(){
    libraryVersion++
@@ -491,7 +491,7 @@ function mountStudio(kind,html){
    grid.textContent='点击“读取 Library”选择参考图'
    if(lines){lines.value='';videoGrid.textContent='可读取已生成且带 VID 的视频'}
  }
- picker.onchange=()=>{if(officialMode())model.value='standard';clearAssets();message('');render()}
+ picker.onchange=()=>{if(officialMode())model.value='standard';clearAssets();message('');update()}
  refs.oninput=update
  if(lines)lines.oninput=update
  if(method)method.onchange=update
@@ -568,62 +568,8 @@ function mountStudio(kind,html){
  const [loadAssets,randomAsset]=el('reference-source').parentElement.querySelectorAll('button')
  loadAssets.onclick=()=>library(false)
  randomAsset.onclick=()=>library(true)
- function render(){
-   update()
-   if(imageMode)return
-   const box=el('result')
-   el('result-card').style.display=jobs.length?'block':'none'
-   box.textContent=jobs.length?'':'暂无任务'
-   for(const job of jobs){
-     const row=document.createElement('article')
-     const status={processing:job.active?'生成中':'原连接不可用',completed:'已完成',failed:'生成失败'}[job.status]
-     const label=document.createElement('strong')
-     label.textContent=!isAdmin?[status,new Date(job.created).toLocaleString()].join(' · '):[job.name||'已移除账号',job.accountId==='muse'?'视频':job.official?'官方 API':'网页',status,new Date(job.created).toLocaleString()].join(' · ')
-     const prompt=document.createElement('div')
-     prompt.textContent=job.prompt
-     row.append(label,prompt)
-     if(job.nativeMuse&&job.status==='processing'&&isAdmin){
-       if(job.museAccount)label.textContent=job.museAccount+' · 处理中 · '+new Date(job.created).toLocaleString()
-       const stop=document.createElement('button')
-       stop.className='btn btn-outline'
-       stop.textContent='关闭任务'
-       stop.onclick=async()=>{
-         if(!confirm('这里只关闭站内任务，已在 Muse 开始的生成仍可能消耗额度。确认已核对？'))return
-         try{await call('muse-hook',{action:'stop',id:job.id});await list()}catch(e){message(e.message)}
-       }
-       row.append(job.claimed?'设备已领取，等待回传 ':'等待设备领取 ',stop)
-     }
-     if(job.status==='completed'&&!job.urls.length)row.append('请到创作平台查看成品')
-     for(const [i,url] of job.urls.entries()){
-       const a=document.createElement('a')
-       a.textContent='查看成品 '+(i+1)+' ↗　';a.href=url;a.target='_blank';a.rel='noreferrer'
-       const preview=document.createElement(imageMode?'img':'video')
-       if(imageMode){preview.loading='lazy';preview.referrerPolicy='no-referrer';preview.alt='生成图片'}
-       else{preview.controls=true;preview.preload='none'}
-       preview.src=url
-       row.append(preview,a,videoDownload(job,i))
-       if(can(imageMode?'movie':'publish')){
-         const use=document.createElement('button')
-         use.className='btn btn-outline btn-sm'
-         use.textContent=imageMode?'转为视频':'用于发布'
-         use.onclick=()=>{
-           if(imageMode){
-             window.dispatchEvent(new CustomEvent('studio-image',{detail:{url,id:job.id,index:i,accountId:job.accountId}}))
-             location.hash='movie'
-           }else{
-             if(busy)return
-             select(null)
-             if($('url').hidden)$('mode').click()
-             $('url').value=url;$('ai').checked=true
-             showPicked([{kind:'movie',url,id:job.id,index:i}])
-             location.hash='publish'
-           }
-         }
-         row.append(use)
-       }
-     }
-     box.append(row)
-   }
+ if(!imageMode)for(const link of panel.querySelectorAll('.movieResults')){
+   link.onclick=()=>window.dispatchEvent(new Event('movie-results'))
  }
  if(!imageMode)window.addEventListener('studio-image',e=>{
    const target=accounts.find(a=>a.accountId===e.detail.accountId&&a.enabled&&a.mode==='seedance')
@@ -649,24 +595,8 @@ function mountStudio(kind,html){
    else if(!imageMode)picker.value=accounts.find(a=>a.mode==='seedance'&&a.enabled)?.accountId||picker.value
    if(!imageMode&&officialMode()&&(!previous||!previousChannel))model.value='standard'
    if(previous&&(picker.value!==previous||previousChannel!==officialMode())){clearAssets()}
-   render()
+   update()
  }
- async function sync(manual){
-   if(reading)return
-   reading=true
-   try{
-     if(manual)await list()
-     const active=jobs.filter(j=>(j.status==='processing'||j.status==='completed'&&!j.urls.length)&&j.active)
-     if(!manual&&!active.length)return
-     let failed=0
-     for(const job of active){
-       try{Object.assign(job,await call('query',{id:job.id}))}catch(e){failed++;message(e.message)}
-     }
-     render()
-     if(manual&&!failed)message('已刷新')
-   }catch(e){message(e.message)}finally{reading=false}
- }
- if(!imageMode)q('.sync').onclick=()=>sync(true)
  function add(url){
    const urls=new Set(images())
    if(urls.has(url))return
@@ -862,17 +792,16 @@ function mountStudio(kind,html){
      if(imageMode&&result.queued)window.dispatchEvent(new Event('image-submitted'))
      if(imageMode)return message(result.queued?'已提交 '+imageCount()+' 张图片，可在「生成结果」查看每张进度。':'请在「生成结果」核对任务')
      credits(true)
-     message('已提交 '+sent+' 条视频，'+(el('wait').checked?'当前页面每 15 秒更新一次进度':'可手动刷新结果'))
+     message('已提交 '+sent+' 条视频，请在「生成结果」查看进度。')
      await list()
    }catch(e){
      const uncertain=['TimeoutError','AbortError','SyntaxError','TypeError'].includes(e.name)
      message((count>1?'已确认提交 '+sent+' / '+count+' 条。':'')+(uncertain?'未收到提交确认，请先查看「生成结果」和平台记录，避免重复扣费。':e.message+'。请先核对创作平台记录再重试。'))
    }finally{submitting=false;update()}
  }
- const load=e=>{creditKey='';return list(e?.detail).then(()=>{if(!imageMode&&!root.hidden&&el('wait').checked)return sync(false)}).catch(e=>message(e.message))}
+ const load=e=>{creditKey='';return list(e?.detail).catch(e=>message(e.message))}
  window.addEventListener('studiochange',load)
  window.addEventListener('hashchange',()=>{if(!root.hidden)load();else{creditKey='';for(const v of panel.querySelectorAll('video'))v.pause()}})
- if(!imageMode)setInterval(()=>{if((el('wait').checked||!el('muse').hidden)&&!document.hidden&&!root.hidden)sync(false)},15000)
  update();load()
 }
 

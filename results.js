@@ -9,6 +9,10 @@ if(can('results')){
  }
  const source=$('resultSource')
  let batch=''
+ window.addEventListener('movie-results',()=>{
+   batch=source.value=accountFilter.value=''
+   kindFilter.value='movie'
+ })
  window.addEventListener('batch-results',e=>{
    batch=e.detail
    source.querySelector('[value="batch"]')?.remove()
@@ -284,6 +288,21 @@ if(can('results')){
          location.hash='movie'
        }
        footer.append(convert)
+     }
+     if(!image&&url&&j.status==='completed'){
+       const download=videoDownload(j,i)
+       download.classList.add('assetConvert')
+       footer.append(download)
+     }
+     if(isAdmin&&j.canStopMuse&&j.status==='processing'){
+       const stop=node('button','关闭任务','assetConvert')
+       stop.onclick=async()=>{
+         if(!confirm('这里只关闭站内任务，已在 Muse 开始的生成仍可能消耗额度。确认已核对？'))return
+         stop.disabled=true
+         try{await api('studio/muse-hook',{action:'stop',id:j.id});await load(current)}
+         catch(e){notice(e.message);stop.disabled=false}
+       }
+       footer.append(stop)
      }
      if(!image&&sourceName==='Muse'&&can('movie')){
        const reuse=node('button','转用 Muse 生成','assetConvert museAgain')
