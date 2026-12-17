@@ -13,8 +13,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         raise RuntimeError("redirect refused")
 
-def api(action, task=None, data=None, index=None):
+def api(action, task=None, data=None, index=None, reason=None, reset=None):
     query = {"id": task} if task else {}
+    if reason:
+        query["reason"] = reason
+    if reset is not None:
+        query["reset"] = int(reset)
     if index is not None:
         query["index"] = index
     url = "https://videogrowai.com/muse/" + action
@@ -63,6 +67,9 @@ def main():
         if not state["uploaded"]:
             api("upload", task_id, data=path.read_bytes())
         return api("complete", task_id)
+    if cmd in ("quota", "not_generated"):
+        reset = sys.argv[3] if cmd == "quota" and len(sys.argv) == 4 else None
+        return api("fail", task_id, reason=cmd, reset=reset)
     if cmd in ("task", "complete", "fail"):
         return api(cmd, task_id)
     raise ValueError("unknown command")

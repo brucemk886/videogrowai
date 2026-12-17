@@ -12,3 +12,5 @@ CREATE TRIGGER IF NOT EXISTS muse_rotate AFTER UPDATE OF remote ON studio_jobs
  UPDATE muse_pool SET turn=(SELECT coalesce(max(turn),0)+1 FROM muse_pool WHERE owner=NEW.owner)
  WHERE device=json_extract(NEW.remote,'$.device') AND owner=NEW.owner;
  END;
+
+CREATE TABLE IF NOT EXISTS muse_quota(device TEXT PRIMARY KEY,reset_at INTEGER NOT NULL);

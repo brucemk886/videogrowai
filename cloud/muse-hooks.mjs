@@ -9,19 +9,23 @@ import {check} from './auth.mjs'
 const origin='https://videogrowai.com'
 const pending="version='muse-hook' AND status='processing'"
 const token=()=>randomBytes(32).toString('hex')
+const available="NOT EXISTS(SELECT 1 FROM muse_quota m WHERE m.device=d.device AND (m.reset_at=0 OR m.reset_at>unixepoch()))"
 const pool="coalesce(json_extract(remote,'$.pool'),owner)"
 const busy=`SELECT id FROM studio_jobs WHERE ${pending} AND ${pool}=d.owner AND json_extract(remote,'$.device')=d.device`
 // Match queue position to idle device position. Re-evaluate inside the atomic claim.
 const assigned=`WITH waiting AS (
- SELECT id,created,row_number() OVER(ORDER BY created,rowid) AS n FROM studio_jobs
+ SELECT id,created,json_extract(remote,'$.attempted') AS tried,
+ row_number() OVER(PARTITION BY json_extract(remote,'$.attempted') IS NULL ORDER BY created,rowid) AS n FROM studio_jobs
  WHERE ${pending} AND ${pool}=? AND json_extract(remote,'$.device') IS NULL
 ), free AS (
  SELECT device,row_number() OVER(ORDER BY turn,rowid) AS n FROM muse_pool d
  WHERE d.owner=? AND enabled=1 AND digest IS NOT NULL AND seen>0 AND poll>=?
- AND NOT EXISTS(${busy})
+ AND ${available} AND NOT EXISTS(${busy})
 )
-SELECT waiting.id FROM free JOIN waiting ON waiting.n=free.n OR (waiting.n=1 AND waiting.created<? AND NOT EXISTS(SELECT 1 FROM studio_jobs WHERE version='muse-hook' AND ${pool}=? AND json_extract(remote,'$.started')>=?))
-WHERE free.device=? ORDER BY waiting.n LIMIT 1`
+SELECT waiting.id FROM free JOIN waiting ON
+ (waiting.tried IS NOT NULL AND free.device NOT IN (SELECT value FROM json_each(waiting.tried)))
+ OR (waiting.tried IS NULL AND (waiting.n=free.n OR (waiting.n=1 AND waiting.created<? AND NOT EXISTS(SELECT 1 FROM studio_jobs WHERE version='muse-hook' AND ${pool}=? AND json_extract(remote,'$.started')>=?))))
+WHERE free.device=? ORDER BY waiting.created,waiting.n LIMIT 1`
 function position(owner,device){
  const now=Date.now()
  return [owner,owner,now-60000,now-120000,owner,now-120000,device]
@@ -49,6 +53,7 @@ export async function manageMuse(db,bucket,d,s,verify,batch){
    const unique=d.action==='rename'?' AND NOT EXISTS(SELECT 1 FROM muse_pool x WHERE x.owner=d.owner AND x.name=? AND x.device!=d.device AND x.digest IS NOT NULL)':''
    const changed=await db.first('UPDATE muse_pool AS d SET '+change+' WHERE owner=? AND device=? AND digest IS NOT NULL'+guard+unique+' RETURNING device',...args,owner,d.device,...(unique?[name]:[]))
    check(changed,'账号已变化、同名或仍有任务未完成，请刷新后核对')
+   if(d.action==='resume')await db.run('DELETE FROM muse_quota WHERE device=?',d.device)
    return {ok:true,key}
  }
  if(d.action==='stop'){
@@ -61,7 +66,9 @@ export async function manageMuse(db,bucket,d,s,verify,batch){
  const poolOwner=await musePoolOwner(db,s)
  if(d.action==='info'){
    if(!admin)return {ready:!!poolOwner}
-   const devices=await db.all(`SELECT device,name,seen,poll,enabled,(${busy}) AS currentJob FROM muse_pool d WHERE owner=? AND digest IS NOT NULL ORDER BY rowid`,owner)
+   const devices=await db.all(`SELECT device,name,seen,poll,enabled,
+     (SELECT reset_at FROM muse_quota m WHERE m.device=d.device AND (reset_at=0 OR reset_at>unixepoch())) AS quotaUntil,
+     (${busy}) AS currentJob FROM muse_pool d WHERE owner=? AND digest IS NOT NULL ORDER BY rowid`,owner)
    const {queued}=await db.first(`SELECT count(*) queued FROM studio_jobs WHERE ${pending} AND ${pool}=? AND json_extract(remote,'$.device') IS NULL`,owner)
    return {devices,queued,now:Date.now()}
  }
@@ -160,11 +167,40 @@ export async function museRoute(req,db,bucket,send){
  if(method==='PUT'&&path==='upload'){
    const n=Number(req.headers.get('content-length'))
    check(req.body&&n>=32&&n<=95000000&&req.headers.get('content-type')==='video/mp4','请上传不超过 95 MB 的 MP4')
+   if(!meta.uploading){
+     const locked=await db.first(`UPDATE studio_jobs SET remote=json_set(remote,'$.uploading',1)
+       WHERE id=? AND status='processing' AND remote=? RETURNING id`,id,job.remote)
+     check(locked,'任务已变化',409)
+   }
    if(!await bucket.head(object))await bucket.put(object,req.body,{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'video/mp4'}})
    return send({ok:true})
  }
  check(method==='POST'&&['complete','fail'].includes(path),'未知操作',404)
  const done=path==='complete'
+ if(!done){
+   check(!meta.uploading&&!await bucket.head(object),'已有视频文件，请核对上传结果',409)
+   const reason=url.searchParams.get('reason')
+   if(reason==='quota'||reason==='not_generated'){
+     if(reason==='quota'){
+       const reset=Number(url.searchParams.get('reset'))
+       const until=Number.isSafeInteger(reset)&&reset>Date.now()/1000&&reset<10000000000?reset:0
+       await db.run(`INSERT OR REPLACE INTO muse_quota(device,reset_at)
+         SELECT ?,? WHERE EXISTS(SELECT 1 FROM studio_jobs WHERE id=? AND ${pending} AND remote=?)`,device,until,id,job.remote)
+     }
+     const attempted=[...(meta.attempted||[]),device]
+     const next=await db.first(`SELECT 1 FROM muse_pool d WHERE d.owner=? AND d.enabled=1 AND d.digest IS NOT NULL
+       AND d.seen>0 AND ${available} AND d.device NOT IN (SELECT value FROM json_each(?)) LIMIT 1`,owner,JSON.stringify(attempted))
+     if(next){
+       const retry={...meta,attempted,media:token()}
+       delete retry.device
+       delete retry.account
+       delete retry.started
+       const moved=await db.first(`UPDATE studio_jobs SET remote=? WHERE id=? AND ${pending} AND remote=? RETURNING id`,JSON.stringify(retry),id,job.remote)
+       check(moved,'任务已变化',409)
+       return send({ok:true,requeued:true})
+     }
+   }
+ }
  if(done){
    const head=await bucket.get(object,{range:{offset:0,length:16}})
    if(!head||Buffer.from(await head.arrayBuffer()).toString('ascii',4,8)!=='ftyp'){
@@ -173,7 +209,7 @@ export async function museRoute(req,db,bucket,send){
    }
  }
  const urls=done?[origin+'/muse/media/'+file]:[]
- const result=await db.first("UPDATE studio_jobs SET status=?,urls=? WHERE id=? AND "+pending+" AND EXISTS(SELECT 1 FROM muse_pool WHERE device=? AND digest=?) RETURNING id",done?'completed':'failed',JSON.stringify(urls),id,device,dev.digest)
+ const result=await db.first("UPDATE studio_jobs SET status=?,urls=? WHERE id=? AND "+pending+" AND remote=? AND EXISTS(SELECT 1 FROM muse_pool WHERE device=? AND digest=?) RETURNING id",done?'completed':'failed',JSON.stringify(urls),id,job.remote,device,dev.digest)
  check(result,'任务已变化',409)
  await db.run("UPDATE creative_queue SET state=?,touched=? WHERE id=?",done?'completed':'failed',Date.now(),id)
  await clearRefs(bucket,meta)

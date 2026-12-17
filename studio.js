@@ -151,7 +151,7 @@ function mountMuse(el,call,reload,removeResult){
    el('setup').hidden=!native()||!device
    el('target').textContent=device?'正在配置 · '+device.name:''
    const before=ready
-   ready=native()?devices.some(d=>d.seen&&d.enabled):proxy
+   ready=native()?devices.some(d=>d.seen&&d.enabled&&d.quotaUntil==null):proxy
    button.disabled=!ready||sending
    if(!ready||!before)status.textContent=ready?'使用 Muse 账号额度，实际时长和比例以成片为准。':native()?'请先添加、验证并启用至少一个 Muse 账号。':'Muse 代理尚未连接或未授权。'
  }
@@ -197,7 +197,7 @@ function mountMuse(el,call,reload,removeResult){
        if(!device||device.seen)clear()
      }
      const online=d=>d.poll>0&&data.now-d.poll<=60000
-     el('device-info').textContent=devices.filter(d=>online(d)&&d.enabled&&!d.currentJob).length+' 空闲 · '+devices.filter(d=>d.currentJob).length+' 处理中 · '+data.queued+' 排队'
+     el('device-info').textContent=devices.filter(d=>online(d)&&d.enabled&&d.quotaUntil==null&&!d.currentJob).length+' 空闲 · '+devices.filter(d=>d.currentJob).length+' 处理中 · '+data.queued+' 排队'
      const body=el('devices')
      body.replaceChildren()
      for(const d of devices){
@@ -206,8 +206,9 @@ function mountMuse(el,call,reload,removeResult){
        title.textContent=d.name
        title.title=d.device
        const badge=document.createElement('span')
-       badge.textContent=!d.enabled?'已暂停':!d.seen?'待验证':d.currentJob?'处理中':online(d)?'空闲':d.poll?'轮询中断':'已认证 · 等待轮询'
-       badge.className=!d.enabled?'paused':d.currentJob?'running':online(d)?'online':'waiting'
+       const exhausted=d.quotaUntil!=null
+       badge.textContent=exhausted?(d.quotaUntil?'额度用尽 · '+new Date(d.quotaUntil*1000).toLocaleString()+' 恢复':'额度用尽 · 已暂停'):!d.enabled?'已暂停':!d.seen?'待验证':d.currentJob?'处理中':online(d)?'空闲':d.poll?'轮询中断':'已认证 · 等待轮询'
+       badge.className=exhausted||!d.enabled?'paused':d.currentJob?'running':online(d)?'online':'waiting'
        row.insertCell().append(badge)
        row.insertCell().textContent=d.poll?new Date(d.poll).toLocaleString():'—'
        row.insertCell().textContent=d.currentJob?.slice(0,8)||'—'
@@ -217,7 +218,9 @@ function mountMuse(el,call,reload,removeResult){
          b.textContent=label;b.type='button';b.onclick=fn;b.disabled=disabled
          ops.append(b)
        }
-       add(d.enabled?'暂停':'恢复',()=>change(d.enabled?'pause':'resume',d))
+       if(exhausted)add('恢复接单',()=>{if(confirm('已确认该账号额度恢复？'))change('resume',d)})
+       else add(d.enabled?'暂停':'恢复',()=>change(d.enabled?'pause':'resume',d))
+       add('复制更新指令',()=>copy('更新已安装的 VideoGrow 连接器，设备 '+d.device+'。请读取 https://videogrowai.com/muse/setup ，仅更新原 Python 辅助程序和运行规则，支持额度耗尽与未生成回报。保留现有凭据、设备和钩子，勿重复安装、领取或生成。更新后只运行 verify 核对设备标识。'),!!d.currentJob)
        add('接入指令',()=>showSetup(d))
        add('改名',()=>change('rename',d))
        add('重置密钥',()=>change('rotate',d),!!d.currentJob)

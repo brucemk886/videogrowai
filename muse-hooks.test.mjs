@@ -158,3 +158,47 @@ test('shared Muse devices generate for movie users without granting device acces
  await dispatchMuse(db,bucket)
  assert.equal(db.first("SELECT count(*) n FROM creative_queue WHERE state='failed'").n,1)
 })
+
+test('Muse hands an ungenerated task to each device at most once and preserves references',async t=>{
+ const {api,manage,sql}=fixture(t)
+ const devices=[]
+ const post=(d,path)=>api(path,'POST',null,d.key)
+ const claim=async d=>(await post(d,'claim')).task?.task_id
+ for(const name of ['A','B','C']){
+   const d=await manage('bind',{name})
+   await api('verify','GET',null,d.key)
+   await api('status?device='+d.device)
+   devices.push(d)
+ }
+ const [a,b,c]=devices
+ const create=async()=>(await manage('create',{prompt:'cup',duration:30,size:'9:16',images:['data:image/png;base64,YQ==']})).id
+ const id=await create()
+ assert.equal(await claim(a),id)
+ const fail='fail?id='+id
+ const until=Math.floor(Date.now()/1000)+3600
+ assert.equal((await post(a,fail+'&reason=quota&reset='+until)).requeued,true)
+ assert.equal((await manage('info')).devices[0].quotaUntil,until)
+ await assert.rejects(post(a,fail+'&reason=quota'),/不存在/)
+ assert.equal(await claim(a),undefined)
+ assert.equal(await claim(b),id)
+ assert.equal((await post(b,fail+'&reason=not_generated')).requeued,true)
+ sql.exec('UPDATE muse_quota SET reset_at=1')
+ assert.equal((await manage('info')).devices[0].quotaUntil,null)
+ assert.equal(await claim(a),undefined)
+ assert.equal(await claim(b),undefined)
+ assert.equal(await claim(c),id)
+ assert.equal((await api('reference?id='+id+'&index=0','GET',null,c.key)).status,200)
+ await post(c,fail+'&reason=quota')
+ assert.equal(sql.prepare('SELECT status FROM studio_jobs WHERE id=?').get(id).status,'failed')
+ assert.equal((await manage('info')).devices[2].quotaUntil,0)
+ await manage('resume',c)
+ assert.equal((await manage('info')).devices[2].quotaUntil,null)
+ const next=await create()
+ assert.equal(await claim(a),next)
+ const mp4=Buffer.alloc(64)
+ mp4.write('ftyp',4)
+ await api('upload?id='+next,'PUT',mp4,a.key)
+ await assert.rejects(post(a,'fail?id='+next+'&reason=quota'),/核对上传/)
+ await post(a,'complete?id='+next)
+ assert.equal((await manage('info')).queued,0)
+})
