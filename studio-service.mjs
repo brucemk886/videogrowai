@@ -177,6 +177,34 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    if(path.startsWith('/studio/batch-')&&!(canvasOnly&&path==='/studio/batch-add'&&d.kind==='image'))return batches(db,path,d,s)
    if(path.startsWith('/studio/product'))return products(db,path,d,s)
    if(['/studio/credits','/studio/connect','/studio/configure','/studio/remove'].includes(path))permit(s.role==='admin')
+   if(path==='/studio/result-reference'){
+     permit(allowed(s,'movie')&&allowed(s,'image'))
+     const job=await db.prepare("SELECT owner,urls FROM studio_jobs WHERE id=? AND kind='image' AND status='completed'").get(d.id)
+     permit(job&&(job.owner===s.id||s.role==='admin'))
+     const href=JSON.parse(job.urls)[d.index]
+     check(Number.isInteger(d.index)&&d.index>=0&&https(href),'图片不存在，请重新选择生成结果')
+     const url=new URL(href)
+     check(!url.port&&/[.](tiktokcdn(-us|-eu)?|tiktok|tiktokv|byteoversea|byteimg|ibyteimg|ibytedtos|bytepluscdn|bytedance|ttwstatic)[.]com$/.test(url.hostname),'暂不支持该图片来源，请下载后上传')
+     const response=await request(url,{redirect:'error',signal:AbortSignal.timeout(30000)}).catch(()=>null)
+     check(response?.status===200&&response.body,'参考图读取失败，请更新图片链接或下载后上传')
+     const max=10485760,parts=[]
+     let size=0
+     const reader=response.body.getReader()
+     for(;;){
+       const {done,value}=await reader.read()
+       if(done)break
+       size+=value.length
+       if(size>max){await reader.cancel();throw Error('参考图超过 10 MB')}
+       parts.push(value)
+     }
+     const bytes=Buffer.concat(parts)
+     const type=bytes.subarray(0,3).toString('hex')==='ffd8ff'?'jpeg':
+       bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'png':
+       bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'webp':null
+     check(type,'请下载并转为 JPG、PNG 或 WebP 后上传')
+     await verify()
+     return {image:'data:image/'+type+';base64,'+bytes.toString('base64')}
+   }
    if(path==='/studio/download'){
      permit(allowed(s,'movie'))
      const job=await db.prepare("SELECT owner,urls,version FROM studio_jobs WHERE id=? AND kind='movie' AND status='completed'").get(d.id)

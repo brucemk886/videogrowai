@@ -546,3 +546,25 @@ test('regeneration only accepts finished owned images, replacing one slot after 
  db.exec("UPDATE products SET photo='one',edited=6 WHERE id='p'")
  await assert.rejects(redo('i3',request),/不完整/)
 })
+
+test('video references resolve only the requested generated image for an authorized owner',async t=>{
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ let reads=0
+ const run=symphony(db,async(url,options)=>{
+   reads++
+   assert.equal(url.href,'https://p.tiktokcdn.com/second')
+   assert.equal(options.redirect,'error')
+   return new Response(reads===1?Buffer.from('ffd8ff00','hex'):'not an image')
+ })
+ db.prepare('INSERT INTO studio_jobs(id,owner,kind,status,urls) VALUES(?,?,?,?,?)').run('img','alice','image','completed',JSON.stringify(['https://example.org/blocked','https://p.tiktokcdn.com/second']))
+ const get=(id,index,features=['image','movie'])=>run('/studio/result-reference',{id:'img',index,url:'https://example.org/ignored'},{role:'user',id,policy:{features}},()=>{})
+ await assert.rejects(get('bob',1),{status:403})
+ await assert.rejects(get('alice',1,['movie']),{status:403})
+ await assert.rejects(get('alice',1,['image']),{status:403})
+ await assert.rejects(get('alice',0))
+ await assert.rejects(get('alice',2))
+ assert.equal((await get('alice',1)).image,'data:image/jpeg;base64,/9j/AA==')
+ await assert.rejects(get('alice',1),/JPG/)
+ assert.equal(reads,2)
+})

@@ -244,7 +244,7 @@ if(can('results')){
      if(image&&url&&can('movie')){
        const convert=node('button','转为视频','assetConvert')
        convert.onclick=()=>{
-         window.dispatchEvent(new CustomEvent('studio-image',{detail:{url,accountId:j.accountId}}))
+         window.dispatchEvent(new CustomEvent('studio-image',{detail:{url,id:j.id,index:i,accountId:j.accountId}}))
          location.hash='movie'
        }
        footer.append(convert)
