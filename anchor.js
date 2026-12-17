@@ -1,5 +1,5 @@
 ;(function(){
- if(document.documentElement.dataset.tkai!=='1')return
+ if(!isAdmin||document.documentElement.dataset.tkai!=='1')return
  const apiOne=(action,data)=>api('one-publish',{...data,action})
  const message=t=>$('oneMsg').textContent=t
  const creator=$('oneCreator'),project=$('oneCampaign'),start=$('oneStart'),gap=$('oneGap')

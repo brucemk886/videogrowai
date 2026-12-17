@@ -1,9 +1,17 @@
 import {check} from './auth.mjs'
-import {allowed,permit} from '../permissions.mjs'
+import {permit} from '../permissions.mjs'
 import {publicationSources} from '../studio-service.mjs'
 
+export function anchorAdmin(s){
+ return s?.role==='admin'&&!s.reset
+}
+
+export function anchorPage(html,enabled){
+ return enabled?html:html.replace(/<!--anchor-admin-->[\s\S]*?<!--\/anchor-admin-->/g,'')
+}
+
 export async function onePublish({s,d,db,v,bridge,verify,download}){
- permit(!s.reset&&allowed(s,d.action==='history'?'history':'publish'))
+ permit(anchorAdmin(s))
  check(bridge,'挂锚点发布尚未连接',503)
  const subject=v.mac('videogrow:publish:'+s.id)
  const {action,code,cursor,page,taskId,campaignId,creatorConnectionId,anchorId,requestId,caption,duration,scheduleAt}=d

@@ -1,4 +1,4 @@
-import {onePublish} from './one-publish.mjs'
+import {onePublish,anchorAdmin,anchorPage} from './one-publish.mjs'
 import {manageMuse,museRoute,dispatchMuse} from './muse-hooks.mjs'
 import {WorkerEntrypoint} from 'cloudflare:workers'
 import {dispatchImages,executeImage,collectImages,recheckImage} from './canvas.mjs'
@@ -57,10 +57,11 @@ export default {
    const s=path!=='/salt'&&path!=='/login'&&req.headers.get('cookie')?.includes('__Host-tk=')?await access.session():null
    if(path==='/'&&req.method!=='POST'){
      headers.set('Content-Type','text/html; charset=utf-8')
-     const html=site[s&&!s.reset?'/index.html':'/login.html']
+     const anchors=anchorAdmin(s)&&!!env.TKAI
+     const html=anchorPage(site[s&&!s.reset?'/index.html':'/login.html'],anchors)
      const rights=features.filter(k=>allowed(s,k))
      const scripts=['image','movie'].filter(k=>rights.includes(k)).map(k=>'<script src="/'+k+'.js"></script>').join('')
-     return new Response(html.replace('<!--creative-->',scripts).replace('<html ', '<html data-tkai="'+Number(!!env.TKAI)+'" data-script-ai="'+Number(!!env.KIE_API_KEY?.trim())+'" data-features="'+rights.join(',')+'" data-session="'+(s?.nonce||'')+'" data-role="'+(s?.role||'')+'" data-name="'+(s?.name||'')+'" '),{headers})
+     return new Response(html.replace('<!--creative-->',scripts).replace('<html ', '<html data-tkai="'+Number(anchors)+'" data-script-ai="'+Number(!!env.KIE_API_KEY?.trim())+'" data-features="'+rights.join(',')+'" data-session="'+(s?.nonce||'')+'" data-role="'+(s?.role||'')+'" data-name="'+(s?.name||'')+'" '),{headers})
    }
    check(req.headers.get('origin')===url.origin&&req.headers.get('x-studio')==='1','来源无效',403)
    const size=Number(req.headers.get('content-length'))

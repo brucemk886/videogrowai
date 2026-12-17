@@ -14,7 +14,7 @@ try{
  await page.addScriptTag({path:'ui.js'})
  await page.addScriptTag({content:`
    document.documentElement.dataset.tkai='1'
-   const can=()=>true,isAdmin=false
+   const can=()=>true,isAdmin=true
    window.confirm=()=>true
    window.sent=[]
    window.videoDownload=()=>document.createElement('button')
