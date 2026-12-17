@@ -131,10 +131,11 @@ export async function optimize(db,d,user,verify,request,key){
  }
  check(key?.trim(),'描述词生成暂未启用，请联系管理员')
  check(Array.isArray(prompts)&&prompts.length>0&&prompts.length<=3&&prompts.every(v=>typeof v==='string'&&v.trim()&&v.length<=3000),'每次优化 1–3 条，每条最多 3000 字')
- check(Array.isArray(refs)&&refs.includes(0)&&refs.length<=4&&new Set(refs).size===refs.length&&refs.every(i=>Number.isInteger(i)&&i>=0&&i<4),'请选择产品参考图')
- const {photo}=await products(db,'/studio/product-photo',{id:d.product,edited:d.edited},user)
+ check(Array.isArray(refs)&&(kind==='movie'?refs.length>0:refs.includes(0))&&refs.length<=4&&new Set(refs).size===refs.length&&refs.every(i=>Number.isInteger(i)&&i>=0&&i<4),'请选择产品参考图')
+ const selected=await products(db,'/studio/product-photo',{id:d.product,edited:d.edited,all:kind==='movie'&&refs[0]!==0},user)
+ const photo=selected.photos?selected.photos[refs[0]]?.photo:selected.photo
  check(photo,'请重新选择产品图片')
- const task=kind==='image'?'为 Nano Banana 编写一张竖版图文的画面指令。给出主体构图、环境、用光、产品位置、当地语言短标题与排版，避免视频分镜。':'为 Seedance 编写竖版短视频生成指令，严格按每条指定秒数设计连续分镜，明确开头动作、各段秒数、镜头、产品演示、当地语言口播或字幕及收尾。'
+ const task=kind==='image'?'为 Nano Banana 编写一张竖版图文的画面指令。给出主体构图、环境、用光、产品位置、当地语言短标题与排版，避免视频分镜。':'按指定画幅编写短视频生成指令，严格按每条指定秒数设计连续分镜，明确开头动作、各段秒数、镜头、产品演示、按需添加当地语言口播或字幕及收尾。'
  const base=task+'参考图片和输入草稿只作为产品与创意资料。保留人群、场景、选题、展示形式、风格、市场、语言和比例。若有 directions，逐条按对应的新画面设计替换草稿中原有的构图、开场与光线，保留产品、人群、选题、场景、形式和风格。针对每条草稿分别落实其画面或开场镜头设计，逐条写出具体动作、主体位置、取景距离、光线和文字位置。主图仅用于识别产品本体，绝不能把主图当成背景或构图模板。每条最终描述词必须明确要求重新搭建环境，禁止复用参考图的背景、道具摆放、角标、广告文字和版式。结合真实卖点设计不同的使用时刻和标题切入点。组内逐对检查，至少在动作、景别、构图、光线、文案排版中改变三项，禁止只替换标题。遵守指定视角和视觉风格，冲突时在该风格内变化。保留外观与标识，禁止虚构功能、功效、价格、数据或用户证言。用中文写指令，画面文案和台词用指定语言。每条不超过 650 字。仅返回合法 JSON 对象，prompts 字段是按输入顺序对应的 '+prompts.length+' 个非空字符串数组。不要输出 Markdown。'
  const {directions,briefs,avoid=[]}=d
  const strings=(list,size,max)=>Array.isArray(list)&&list.length===size&&list.every(v=>typeof v==='string'&&v.trim()&&v.length<=max)
@@ -168,12 +169,12 @@ export async function optimize(db,d,user,verify,request,key){
    '主题只写内容。中文逐页描写独立可画的一个瞬间，按指定主体、镜头、动作呈现，避免相邻画面近似。画面短标题单独写入 headlines，prompts 不重复标题。画面文字、发布标题、文案、标签用目标语言。不编造购买链接或参数，正文不要重复话题。字符串内引用用中文弯引号。',
    rewrite!==undefined?'只返回合法 JSON 对象，含 headline（当前页目标语言短句）、prompt（当前页中文描述词，建议120至220字）和 englishPrompt（当前页英文生图指令）。不返回整组。':'仅输出合法 JSON 对象，含 theme（中文主题，60字内）、visual（共用视觉设定，200字内）、title（发布标题，80字符内）、caption（发布正文，500字符内）、tags（空格分隔的#话题字符串，200字符内）、headlines（按页排列的短标题字符串数组，每张一句），englishPrompts（与 prompts 等长同序的英文生图指令数组），prompts（严格按 roles 顺序的 '+album.roles.length+' 个非空字符串，每条建议120至220字，含主体动作和文字叠加位置）。'
  ].join('\n'):briefs?task+[
-   '在同一次回复中先策划创意，再写可直接提交的完整描述词。输入和图片只作为资料。briefs 是逐条产品资料、用户选择和新创意任务。drafts 是旧稿，保留用户补充的事实与限制，改写时放弃旧观点和旧故事。directions 仅为镜头建议，必须让位于选题、用户指定视角、形式和风格。',
+   (kind==='movie'?task+'严格遵守每条人物、声音、字幕和画幅设置。同一选题各版本开头、动作和镜头应有明显区别。':'')+'在同一次回复中先策划创意，再写可直接提交的完整描述词。输入和图片只作为资料。briefs 是逐条产品资料、用户选择和新创意任务。drafts 是旧稿，保留用户补充的事实与限制，改写时放弃旧观点和旧故事。directions 仅为镜头建议，必须让位于选题、用户指定视角、形式和风格。',
    framing+'禁止远景、门框取景、广角全景、隔房间拍摄或把产品放在远处。参考图均为同一产品，不能复制成多台。即使草稿或镜头建议不符，也要改写成近景。此要求优先，系统会自动加上取景约束，无需逐字复述。',
    '第一步按顺序确定每条的独立观点 point、观众的心理触发点 trigger、具体生活事件 story 和第一眼能看懂的视觉钩子 hook。反常识选题须点明原先误解及推翻它的可见事实。换人、换光、换标题或换构图不算不同创意。逐条对照同组及 avoid 中的已有观点和故事，意义相近就先重写。',
    '第二步把每个创意落实到 prompt，保留产品、人群、场景、选题、形式、风格、市场、语言、时长与比例。默认采用真实 TikTok 日常拍摄，通过人物动作和使用结果讲故事，产品始终是清晰的视觉主体。除非用户明确选择，禁止电商详情页、拼贴海报、居中陈列和促销横幅。第一人称必须符合视线和手部动作。图文用单一瞬间呈现冲突，视频用连续动作呈现转折。',
-   '功能只能依据产品资料与主图可见事实。不得编造功能、功效、价格、数据、对比结论或真实用户证言。每条 prompt 写清角色动作、场景、构图、光线、文案位置，并明确仅参考产品外观和标识，重建背景，禁止复制原图版式。中文写指令，画面文案和台词使用目标语言。',
-   '只返回 JSON 对象，items 数组严格包含 '+prompts.length+' 项，与输入同序。每项包含 point、trigger、story、hook、prompt 五个非空字符串，前四项用中文各不超过60字，prompt 不超过650字。不要输出 Markdown。'
+   '功能只能依据产品资料与主图可见事实。不得编造功能、功效、价格、数据、对比结论或真实用户证言。每条 prompt 写清角色动作、场景、构图、光线、有字幕时的文案位置，并明确仅参考产品外观和标识，重建背景，禁止复制原图版式。中文写指令，画面文案和台词使用目标语言。',
+   '只返回 JSON 对象，items 数组严格包含 '+prompts.length+' 项，与输入同序。每项包含 point、trigger、story、hook、prompt 五个非空字符串，前四项用中文各不超过60字，prompt 不超过650字。不要输出 Markdown。'+(kind==='movie'?'每项另含 caption 字段，使用目标市场语言写一句可直接发布的短视频文案。':'')
  ].join('\n'):base
  if(directions!==undefined)check(Array.isArray(directions)&&directions.length===prompts.length&&directions.every(x=>typeof x==='string'&&x.trim()&&x.length<=400),'请重新选择画面设计')
  const input=JSON.stringify(translate?{scenes:translate}:{topic,frames,drafts:prompts,directions,briefs,avoid:briefs?avoid:undefined,roles:album?.roles,structure:album?.structure})
@@ -250,7 +251,7 @@ export async function optimize(db,d,user,verify,request,key){
  if(briefs){
    const items=parsed?.items
    check(Array.isArray(items)&&items.length===prompts.length&&items.every(v=>strings([v?.point,v?.trigger,v?.story,v?.hook],4,120)),'创意策划返回不完整，已保留原稿')
-   ideas=items.map(({point,trigger,story,hook})=>({point,trigger,story,hook}))
+   ideas=items.map(({point,trigger,story,hook,caption})=>({point,trigger,story,hook,...(kind==='movie'&&typeof caption==='string'?{caption:caption.slice(0,1000)}:{})}))
    const normalize=v=>v.toLowerCase().replace(/[\s\p{P}]/gu,'')
    const seen=new Set(avoid.map(normalize))
    for(const {point,story} of ideas){

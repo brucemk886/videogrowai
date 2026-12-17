@@ -19,7 +19,7 @@ function publicPlan(raw){
  return p
 }
 const retryDelay=5*60*1000
-export async function batches(db,path,d,s,recheckImage){
+export async function batches(db,path,d,s,recheckImage,allowMuse=false){
  const kinds=['image','movie'].filter(k=>allowed(s,k))
  permit(kinds.length)
  const stmt=q=>db.prepare(q)
@@ -108,7 +108,13 @@ export async function batches(db,path,d,s,recheckImage){
  check(p,'产品已变化，请重新选择')
  const {kind,variant,duration,refs}=d
  check(Array.isArray(refs)&&refs.length<=4&&refs.every(i=>Number.isInteger(i)&&i>=0&&i<4)&&(!refs.length||p.thumb),'参考图无效')
- if(kind==='movie')check(['mini','fast','standard'].includes(variant)&&Number.isInteger(duration)&&duration>=4&&duration<=15,'模型或时长无效')
+ check(kind==='movie'||variant!=='muse','模型无效')
+ const native=kind==='movie'&&variant==='muse'
+ if(native){
+   permit(s.role==='admin'&&allowMuse)
+   check(Number.isInteger(duration)&&duration>=5&&duration<=10&&['9:16','16:9','1:1'].includes(d.size),'请选择 Muse 时长和比例')
+   check(await stmt("SELECT 1 FROM muse_pool WHERE owner=? AND enabled=1 AND seen>0 AND digest IS NOT NULL").get(s.id),'请先在视频生成页绑定并验证 Muse 账号')
+ }else if(kind==='movie')check(['mini','fast','standard'].includes(variant)&&Number.isInteger(duration)&&duration>=4&&duration<=15,'模型或时长无效')
  const expanded=d.rows.flatMap((row,group)=>{
    if(!row.album)return [row]
    const {theme,title,caption,tags,roles,prompts,useRefs,promo='',until=''}=row.album
@@ -118,10 +124,15 @@ export async function batches(db,path,d,s,recheckImage){
    const id=randomUUID()
    return prompts.map((prompt,index)=>({...row,prompt,album:{id,group:group+1,index,size:prompts.length,role:roles[index],theme,title,caption,tags,promo,until,useRef:useRefs?.[index]}}))
  })
- const rows=expanded.map(({album,prompt,topic,format,style,key,idea='',people='',scene=''})=>{
+ const rows=expanded.map(({album,prompt,topic,format,style,key,idea='',people='',scene='',video})=>{
+   let clip
+   if(kind==='movie'&&video){
+     check(!album&&Number.isInteger(video.group)&&video.group>=1&&video.group<=30&&Number.isInteger(video.index)&&video.index>=1&&video.index<=4&&typeof video.caption==='string'&&video.caption.length<=1000,'请检查视频版本与发布文案')
+     clip={id:d.batch+'-'+video.group,group:video.group,index:video.index,caption:video.caption,topic}
+   }
    check([people,scene].every(x=>typeof x==='string'&&x.trim()&&x.length<=180),'请选择目标人群和使用场景')
    check([topic,format,style,key,prompt].every((v,j)=>typeof v==='string'&&v.trim()&&v.length<=[60,60,60,3500,3000][j]),'请检查选题和提示词长度')
-   return {id:randomUUID(),plan:{album:album||undefined,name:p.name,idea:typeof idea==='string'?idea.slice(0,120):'',edited:p.edited,refs:album?.useRef===false?[]:refs.slice(0,kind==='movie'?3:4),topic,format,style,people,scene,key,prompt,variant,duration}}
+   return {id:randomUUID(),plan:{video:clip,size:native?d.size:undefined,album:album||undefined,name:p.name,idea:typeof idea==='string'?idea.slice(0,120):'',edited:p.edited,refs:album?.useRef===false?[]:refs.slice(0,kind==='movie'&&!native?3:4),topic,format,style,people,scene,key,prompt,variant,duration}}
  })
  const now=Date.now()
  await stmt("INSERT INTO creative_queue(id,owner,batch,kind,product,plan,state,created,touched) SELECT json_extract(value,'$.id'),?,?,?,?,json_extract(value,'$.plan'),'queued',?,? FROM json_each(?) WHERE NOT EXISTS(SELECT 1 FROM creative_queue WHERE owner=? AND batch=?)").run(s.id,d.batch,kind,d.product,now,now,JSON.stringify(rows),s.id,d.batch)
@@ -132,7 +143,7 @@ export async function drain(db,studio,claimLimit=3,canvasOnly=true){
  if(!await stmt("SELECT 1 FROM creative_queue WHERE state IN ('queued','processing','checking','sending','preparing','uncertain') LIMIT 1").get())return
  // A persisted job id reconciles a completion even if the worker stopped after submitting.
  await stmt("UPDATE creative_queue SET state=coalesce((SELECT status FROM studio_jobs WHERE id=creative_queue.id),'uncertain') WHERE state IN ('sending','processing','checking','uncertain') AND (EXISTS(SELECT 1 FROM studio_jobs WHERE id=creative_queue.id AND status!='processing') OR touched<(? - CASE WHEN kind='image' AND state='sending' AND json_extract(plan,'$.claim') IS NOT NULL THEN 300000 ELSE 0 END) AND state IN ('checking','sending','processing') OR state='uncertain' AND EXISTS(SELECT 1 FROM studio_jobs WHERE id=creative_queue.id))").run(now-120000)
- await stmt("UPDATE creative_queue SET state='queued' WHERE state='preparing' AND touched<?").run(now-600000)
+ await stmt("UPDATE creative_queue SET state=coalesce((SELECT status FROM studio_jobs WHERE id=creative_queue.id),'queued') WHERE state='preparing' AND touched<?").run(now-600000)
  async function execute(row){
    if(!row)return
    const {id,owner,kind}=row
@@ -173,8 +184,9 @@ export async function drain(db,studio,claimLimit=3,canvasOnly=true){
      else await set(query&&e.status!==403&&Date.now()-row.created<86400000?'processing':'uncertain',msg)
    }
  }
- const claim=async()=>execute(await stmt("UPDATE creative_queue SET state='preparing',touched=? WHERE id=(SELECT id FROM creative_queue WHERE state='queued' AND (?=0 OR kind='movie') ORDER BY created,rowid LIMIT 1) AND (SELECT count(*) FROM creative_queue WHERE (?=0 OR kind='movie') AND state IN ('preparing','sending','checking','processing'))<3 RETURNING *").get(Date.now(),Number(canvasOnly),Number(canvasOnly)))
- const poll=await stmt("UPDATE creative_queue SET state='checking',touched=? WHERE id IN (SELECT id FROM creative_queue WHERE state='processing' AND touched<? ORDER BY touched LIMIT 3) RETURNING *").all(now,now-45000)
+ const ordinary="coalesce(json_extract(plan,'$.variant'),'')!='muse'"
+ const claim=async()=>execute(await stmt("UPDATE creative_queue SET state='preparing',touched=? WHERE id=(SELECT id FROM creative_queue WHERE state='queued' AND "+ordinary+" AND (?=0 OR kind='movie') ORDER BY created,rowid LIMIT 1) AND (SELECT count(*) FROM creative_queue WHERE "+ordinary+" AND (?=0 OR kind='movie') AND state IN ('preparing','sending','checking','processing'))<3 RETURNING *").get(Date.now(),Number(canvasOnly),Number(canvasOnly)))
+ const poll=await stmt("UPDATE creative_queue SET state='checking',touched=? WHERE id IN (SELECT id FROM creative_queue WHERE state='processing' AND "+ordinary+" AND touched<? ORDER BY touched LIMIT 3) RETURNING *").all(now,now-45000)
  await Promise.all(poll.map(execute))
  for(let i=0;i<claimLimit;i++)await claim()
 }

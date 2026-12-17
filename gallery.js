@@ -157,7 +157,7 @@ function openGallery(items,grouped,onSent){
      return n
    }
    if(photo)field('videoTitle','图集标题','text',90).placeholder='最多 90 字'
-   field('videoDesc',photo?'图集文案':'视频文案','textarea',4000).placeholder='请添加文案'
+   field('videoDesc',photo?'图集文案':'视频文案','textarea',4000).placeholder=!photo&&rows[0].some(v=>v.videoGroup?.caption)?'留空沿用各版本的发布文案':'请添加文案'
    field('productId','商品ID或商品标题','text',200).placeholder='请填写商品ID或商品标题'
    field('productTitle','视频内商品标题','text',200).placeholder='请添加商品展示标题'
    if(photo){
@@ -280,7 +280,7 @@ function openGallery(items,grouped,onSent){
      const when=v.when?Date.parse(v.when):Date.now()
      if(v.when&&!(when>Date.now()))throw Error('定时发布请选择未来时间')
      const data={kind:photo?'image':'movie',name:a.label,[isAdmin?'envId':'handle']:a.value,
-       videoDesc:v.videoDesc,productId:v.productId,productTitle:rotate&&!overrides.has(c)?binding.titles[i%binding.titles.length]:v.productTitle,markAI:v.markAI,
+       videoDesc:v.videoDesc||(!photo&&rows[0][c].videoGroup?.caption)||'',productId:v.productId,productTitle:rotate&&!overrides.has(c)?binding.titles[i%binding.titles.length]:v.productTitle,markAI:v.markAI,
        sources:rows.map(row=>({id:row[c].id,index:row[c].index}))}
      const offset=overrides.has(c)&&v.when?0:gap*n*60
      if(v.when||offset)data.scheduleAt=Math.floor(when/1000)+offset

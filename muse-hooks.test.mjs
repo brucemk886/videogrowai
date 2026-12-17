@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {manageMuse,museRoute} from './cloud/muse-hooks.mjs'
+import {batchSchema,batches,drain} from './batch.mjs'
+import {productSchema} from './products.mjs'
+import {dispatchMuse,manageMuse,museRoute} from './cloud/muse-hooks.mjs'
 
 function fixture(t){
  const sql=new DatabaseSync(':memory:')
@@ -10,7 +12,8 @@ function fixture(t){
  sql.exec("CREATE TABLE users(id TEXT,role TEXT,enabled INT,reset INT); INSERT INTO users VALUES('u','admin',1,0); CREATE TABLE studio_jobs(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,version TEXT,remote TEXT,prompt TEXT,created INT,status TEXT,urls TEXT,vids TEXT)")
  sql.exec(readFileSync('cloud/muse.sql','utf8'))
  sql.exec(readFileSync('cloud/muse-pool.sql','utf8'))
- const db={all:(q,...p)=>sql.prepare(q).all(...p),first:(q,...p)=>sql.prepare(q).get(...p),run:(q,...p)=>sql.prepare(q).run(...p)}
+ for(const schema of [...batchSchema,productSchema])sql.exec(schema)
+ const db={prepare:q=>sql.prepare(q),all:(q,...p)=>sql.prepare(q).all(...p),first:(q,...p)=>sql.prepare(q).get(...p),run:(q,...p)=>sql.prepare(q).run(...p)}
  const files=new Map()
  const bucket={
    put:async(k,v,o)=>files.set(k,{body:Buffer.from(await new Response(v).arrayBuffer()),httpMetadata:o.httpMetadata}),
@@ -19,7 +22,7 @@ function fixture(t){
  }
  const manage=(action,d={},role='admin')=>manageMuse(db,bucket,{action,...d},{id:'u',role},async()=>{})
  const api=(path,method='GET',body,auth)=>museRoute(new Request('https://videogrowai.com/muse/'+path,{method,body,headers:{authorization:'Bearer '+auth,...body?{'content-length':String(body.length),'content-type':'video/mp4'}:{}}}),db,bucket,o=>o)
- return {api,manage,sql}
+ return {api,manage,sql,db,bucket}
 }
 test('native Muse private claim, serial queue, reference, idempotent MP4 return and revocation',async t=>{
  const {api:request,manage,sql}=fixture(t)
@@ -101,4 +104,22 @@ test('Muse pool migrates existing device, rotates, skips offline or busy and kee
  const rotated=await manage('rotate',b)
  await assert.rejects(request(b,'verify','GET'),/认证/)
  assert.equal((await request(rotated,'verify','GET')).device,b.device)
+})
+test('creative center Muse variants stay out of Symphony and track native callbacks',async t=>{
+ const {db,sql,manage,api,bucket}=fixture(t)
+ const {device,key}=await manage('bind')
+ await api('verify','GET',null,key)
+ sql.exec("INSERT INTO products(id,name,edited,thumb,photo) VALUES('p','Cup',1,'thumb','data:image/jpeg;base64,YQ==')")
+ const data={kind:'movie',variant:'muse',duration:6,size:'9:16',product:'p',edited:1,batch:crypto.randomUUID(),refs:[0],rows:[1,2].map(index=>({prompt:'Cup '+index,topic:'demo',people:'family',scene:'home',format:'review',style:'simple',key:'demo',video:{group:1,index,caption:'Test'}}))}
+ const add=()=>batches(db,'/studio/batch-add',data,{role:'admin',id:'u'},null,true)
+ await add();await add()
+ await drain(db,()=>assert.fail())
+ await Promise.all([dispatchMuse(db,bucket),dispatchMuse(db,bucket)])
+ assert.equal(db.all("SELECT id FROM studio_jobs WHERE version='muse-hook'").length,2)
+ assert.equal((await api('status?device='+device)).has_task,true)
+ const {task}=await api('claim','POST',null,key)
+ await api('fail?id='+task.task_id,'POST',null,key)
+ const row=db.first('SELECT * FROM creative_queue WHERE id=?',task.task_id)
+ assert.equal(row.state,'failed')
+ assert.equal(JSON.parse(row.plan).video.caption,'Test')
 })

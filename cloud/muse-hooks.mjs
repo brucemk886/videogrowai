@@ -1,6 +1,7 @@
 import {randomUUID,randomBytes} from 'node:crypto'
 import {Buffer} from 'node:buffer'
 import {sha} from './crypto.mjs'
+import {products} from '../products.mjs'
 import {museInput} from '../muse.mjs'
 import {check} from './auth.mjs'
 
@@ -23,7 +24,7 @@ function position(owner,device){
  const now=Date.now()
  return [owner,owner,now-60000,now-120000,owner,now-120000,device]
 }
-export async function manageMuse(db,bucket,d,s,verify){
+export async function manageMuse(db,bucket,d,s,verify,batch){
  check(s.role==='admin'&&!s.reset&&bucket,'仅管理员可使用 Muse 设备',403)
  const owner=s.id
  await verify()
@@ -50,6 +51,7 @@ export async function manageMuse(db,bucket,d,s,verify){
  if(d.action==='stop'){
    const job=await db.first("UPDATE studio_jobs SET status='failed' WHERE owner=? AND id=? AND "+pending+" RETURNING remote",owner,d.id)
    check(job,'任务状态已变化')
+   await db.run("UPDATE creative_queue SET state='failed' WHERE id=?",d.id)
    await clearRefs(bucket,JSON.parse(job.remote))
    return {ok:true}
  }
@@ -60,13 +62,36 @@ export async function manageMuse(db,bucket,d,s,verify){
  }
  check(d.action==='create'&&await db.first("SELECT 1 FROM muse_pool WHERE owner=? AND enabled=1 AND seen>0 AND digest IS NOT NULL",owner),'请先验证并启用 Muse 账号')
  const {size,duration,prompt,images}=museInput(d)
- const id=randomUUID(),meta={size,duration,ref:token(),media:token(),count:images.length}
+ const id=batch?.id||randomUUID(),meta={size,duration,ref:token(),media:token(),count:images.length}
  for(const [i,v] of images.entries()){
    const [prefix,data]=v.split(',')
    await bucket.put('refs/'+meta.ref+'/'+i,Buffer.from(data,'base64'),{httpMetadata:{contentType:prefix.slice(5,-7)}})
  }
- await db.run("INSERT INTO studio_jobs VALUES(?,?,'movie','muse-hook',?,?,?,'processing','[]','[]')",id,owner,JSON.stringify(meta),prompt,Date.now())
+ if(batch){
+   const added=await db.first("INSERT INTO studio_jobs SELECT id,owner,'movie','muse-hook',?,?,created,'processing','[]','[]' FROM creative_queue WHERE id=? AND owner=? AND state='preparing' AND touched=? RETURNING id",JSON.stringify(meta),prompt,id,owner,batch.touched)
+   if(!added){await clearRefs(bucket,meta);throw Error('队列已更新')}
+ }else await db.run("INSERT INTO studio_jobs VALUES(?,?,'movie','muse-hook',?,?,?,'processing','[]','[]')",id,owner,JSON.stringify(meta),prompt,Date.now())
  return {id}
+}
+export async function dispatchMuse(db,bucket){
+ if(!bucket)return
+ const rows=await db.all(`UPDATE creative_queue SET state='preparing',touched=? WHERE id IN (
+   SELECT id FROM creative_queue WHERE kind='movie' AND state='queued' AND json_extract(plan,'$.variant')='muse'
+   ORDER BY created,rowid LIMIT 6) RETURNING *`,Date.now())
+ for(const row of rows){
+   const user={role:'admin',id:row.owner},plan=JSON.parse(row.plan)
+   try{
+     const verify=async()=>check(await db.first("SELECT 1 FROM users WHERE id=? AND enabled=1 AND reset=0 AND role='admin'",user.id),'账号不可用')
+     await verify()
+     const {photos}=await products(db,'/studio/product-photo',{id:row.product,edited:plan.edited,all:true},user)
+     const images=plan.refs.map(i=>photos[i]?.photo)
+     await manageMuse(db,bucket,{action:'create',images,prompt:plan.prompt,size:plan.size,duration:plan.duration},user,verify,row)
+     await db.run("UPDATE creative_queue SET state='processing',error='' WHERE id=? AND state='preparing'",row.id)
+   }catch(e){
+     const msg=/^[\u4e00-\u9fff]/.test(e.message)?e.message.slice(0,120):'Muse 准备素材失败'
+     await db.run("UPDATE creative_queue SET state=coalesce((SELECT status FROM studio_jobs WHERE id=?),'failed'),error=? WHERE id=? AND state='preparing' AND touched=?",row.id,msg,row.id,row.touched)
+   }
+ }
 }
 async function clearRefs(bucket,meta){
  if(meta.count)await bucket.delete(Array.from({length:meta.count},(_,i)=>'refs/'+meta.ref+'/'+i)).catch(()=>{})
@@ -140,6 +165,7 @@ export async function museRoute(req,db,bucket,send){
  const urls=done?[origin+'/muse/media/'+file]:[]
  const result=await db.first("UPDATE studio_jobs SET status=?,urls=? WHERE id=? AND "+pending+" AND EXISTS(SELECT 1 FROM muse_pool WHERE device=? AND digest=?) RETURNING id",done?'completed':'failed',JSON.stringify(urls),id,device,dev.digest)
  check(result,'任务已变化',409)
+ await db.run("UPDATE creative_queue SET state=?,touched=? WHERE id=?",done?'completed':'failed',Date.now(),id)
  await clearRefs(bucket,meta)
  return send({ok:true})
 }

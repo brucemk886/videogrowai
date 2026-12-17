@@ -91,6 +91,10 @@ if(can('results')){
    $('url').value=photo?'':items[0].url
    showPicked(items)
    bindPublishProduct(sharedProduct(items))
+   if(!photo&&items[0].videoGroup){
+     $('caption').value=items[0].videoGroup.caption
+     $('caption').dispatchEvent(new Event('input',{bubbles:true}))
+   }
    if(album){
      $('galleryTitle').value=(album.title||album.theme||'').slice(0,90)
      $('caption').value=[album.caption,album.promo&&!offerExpired(album)?album.promo:'',album.tags].filter(Boolean).join('\n')
@@ -214,7 +218,7 @@ if(can('results')){
          const key=j.id+':'+i,label=node('label','','pickMedia'),check=node('input')
          check.type='checkbox';check.value=key
          check.setAttribute('aria-label','选择'+title+(i+1))
-         const entry={binding:j.binding,album:j.album,id:j.id,index:i,kind:j.kind,url,prompt:j.prompt}
+         const entry={videoGroup:j.videoGroup,binding:j.binding,album:j.album,id:j.id,index:i,kind:j.kind,url,prompt:j.prompt}
          if(chosen.has(key))chosen.set(key,entry)
          check.onchange=()=>{
            if(check.checked){
@@ -239,7 +243,8 @@ if(can('results')){
        }
        footer.append(convert)
      }
-     if(j.album)caption.append(node('small',(j.album.index+1)+' / '+j.album.size+' · '+j.album.role,'assetOwner'))
+     if(j.videoGroup)caption.append(node('small','版本 '+j.videoGroup.index,'assetOwner'))
+     else if(j.album)caption.append(node('small',(j.album.index+1)+' / '+j.album.size+' · '+j.album.role,'assetOwner'))
      else if(j.batch)caption.append(node('small','批量队列 · '+j.productName,'assetOwner'))
      caption.append(prompt)
      if(isAdmin)caption.append(node('small',accountLabel(j),'assetOwner'))
@@ -269,6 +274,17 @@ if(can('results')){
  function drawResults(){
    const albums=new Map()
    for(const j of jobs){
+     if(j.videoGroup){
+       const g=j.videoGroup
+       if(!albums.has(g.id)){
+         const block=node('div','','resultAlbum'),grid=node('div','','albumGrid')
+         grid.style.gridTemplateColumns='repeat(4,minmax(0,1fr))'
+         block.append(node('strong',j.productName+' · 选题 '+g.group+' · '+g.topic,'row'),grid)
+         box.append(block);albums.set(g.id,grid)
+       }
+       albums.get(g.id).append(card(j))
+       continue
+     }
      if(!j.album){box.append(card(j));continue}
      const a=j.album
      if(!albums.has(a.id)){

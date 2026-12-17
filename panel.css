@@ -378,9 +378,16 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 .topicConfig{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
 .topicConfig label,.topicQuantity{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;gap:9px;font-weight:500;margin:12px 0}
 .topicConfig :is(input,select){padding:8px 10px;border-color:#dce1ef}
-.topicKinds{margin:16px 0;gap:0;background:#f7f8fc;border:1px solid var(--line);border-radius:9px}
+.topicKinds{margin:0 0 18px;width:340px;padding:4px;gap:0;background:#f7f8fc;border:1px solid var(--line);border-radius:9px}
 .topicKinds button{flex:1;background:none;border:none;color:#46506a}
-.topicKinds button.active{background:#c3ccff;color:#40397d}
+.topicKinds button.active{background:#5d50ed;color:white;box-shadow:0 2px 5px #4637bd24}
+.videoPhotos{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.videoPhotos button{padding:2px;border:2px solid var(--line);position:relative;opacity:.65}
+.videoPhotos img{display:block;width:52px;height:52px;object-fit:contain}
+.videoPhotos button[aria-pressed=true]{opacity:1;border-color:#5d50ed}
+.videoPhotos button[aria-pressed=true]::after{content:'✓';position:absolute;right:0;bottom:0;color:white;background:#5d50ed;border-radius:5px 0 0;padding:0 3px}
+.moviePool{display:block;color:#5348b5;line-height:1.6}
+.topicReview .draftList textarea.clipCaption{height:76px;min-height:60px;margin-top:6px;background:#fafaff}
 .topicQuantity>div{display:flex;border:1px solid #dce1ef;border-radius:9px}
 .topicQuantity :is(input,button){border:none;text-align:center}
 .topicQuantity input{appearance:textfield;min-width:0}

@@ -167,7 +167,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    return JSON.stringify([...new Set([data,...(Array.isArray(rows)?rows:[]),...extractVideoAssets(data)]
      .map(v=>v?.vid||v?.videoId||v?.video_id||v?.Vid).filter(v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v)))].slice(0,8))
  }
- const publicJob=job=>({...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device,museAccount:JSON.parse(job.remote).account}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
+ const publicJob=job=>({...(job.videoGroup?{videoGroup:job.videoGroup}:{}),...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device,museAccount:JSON.parse(job.remote).account}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
  const pending=new Set()
  return async function handle(path,d,s,verify,batch){
    if(path==='/studio/reference-ideas')return expandReference(db,d,s,verify,request,kieKey)
@@ -259,18 +259,19 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      if(d.layout==='album')filter+=' AND '+album+' IS NOT NULL'
      if(d.layout==='single')filter+=' AND '+album+' IS NULL'
      // Page by publication unit so a carousel never straddles two pages.
-     const unit="coalesce(json_extract(cq.plan,'$.album.id'),json_extract(cq.plan,'$.resultRoot'),j.id)"
+     const unit="coalesce(json_extract(cq.plan,'$.album.id'),json_extract(cq.plan,'$.video.id'),json_extract(cq.plan,'$.resultRoot'),j.id)"
      const total=(await db.prepare(publishedOutputs+'SELECT count(DISTINCT '+unit+') AS n'+filter).get(...params)).n
      const pages=Math.max(1,Math.ceil(total/12)),page=Math.min(pages,Math.max(1,parseInt(d.page)||1))
      const rows=await db.prepare(publishedOutputs+`
        SELECT * FROM (
-         SELECT j.*,pub.indices,old.slots,${album} AS album,
+         SELECT j.*,pub.indices,old.slots,${album} AS album,json_extract(cq.plan,'$.video') AS videoGroup,
            CASE WHEN json_extract(cq.plan,'$.single')=1 THEN NULL ELSE cq.batch END AS batch,
            json_extract(cq.plan,'$.name') AS productName,pr.id AS boundProduct,pr.sku AS boundSku,json_extract(pr.marketing,'$.titles') AS boundTitles,${fields},
-           dense_rank() OVER (ORDER BY coalesce(json_extract(cq.plan,'$.resultCreated'),j.created) DESC,${unit}) AS position
+           dense_rank() OVER (ORDER BY coalesce(json_extract(cq.plan,'$.resultCreated'),CASE WHEN json_extract(cq.plan,'$.video.id') IS NOT NULL THEN cq.created END,j.created) DESC,${unit}) AS position
          ${filter}
-       ) WHERE position BETWEEN ? AND ? ORDER BY position,json_extract(album,'$.index')`).all(...params,(page-1)*12+1,page*12)
+       ) WHERE position BETWEEN ? AND ? ORDER BY position,json_extract(album,'$.index'),json_extract(videoGroup,'$.index')`).all(...params,(page-1)*12+1,page*12)
      for(const row of rows){
+       if(row.videoGroup)row.videoGroup=JSON.parse(row.videoGroup)
        if(row.album)row.album=JSON.parse(row.album)
        if(row.boundProduct&&row.boundSku)row.binding={id:row.boundProduct,sku:row.boundSku,name:row.productName,titles:JSON.parse(row.boundTitles||'[]')}
      }

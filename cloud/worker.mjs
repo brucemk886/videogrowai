@@ -1,4 +1,4 @@
-import {manageMuse,museRoute} from './muse-hooks.mjs'
+import {manageMuse,museRoute,dispatchMuse} from './muse-hooks.mjs'
 import {WorkerEntrypoint} from 'cloudflare:workers'
 import {dispatchImages,executeImage,collectImages,recheckImage} from './canvas.mjs'
 import {drain,batches} from '../batch.mjs'
@@ -29,7 +29,7 @@ export default {
    const db=database(env.DB)
    // Keep long uploads and generation outside the HTTP waitUntil window.
    const v=vault(env.STUDIO_KEY)
-   await Promise.all([drain(db,studioService(db,cloudRequest,v),1),ctx.exports.ImageRunner.collect().then(()=>fillSlots(db,v,ctx))])
+   await Promise.all([dispatchMuse(db,env.MUSE_MEDIA),drain(db,studioService(db,cloudRequest,v),1),ctx.exports.ImageRunner.collect().then(()=>fillSlots(db,v,ctx))])
  },
  async fetch(req,env,ctx){
  const url=new URL(req.url),path=url.pathname
@@ -83,13 +83,14 @@ export default {
      if(lock){check(!pending.has(s.id),'正在提交，请勿重复操作');pending.add(s.id)}
      try{
        if(path==='/studio/muse-hook')return send(await manageMuse(db,env.MUSE_MEDIA,d,s,verify))
-       const output=path==='/studio/batch-list'||path==='/studio/batch-action'
+       const output=path==='/studio/batch-list'||path==='/studio/batch-action'||(path==='/studio/batch-add'&&d.kind==='movie'&&d.variant==='muse'&&env.MUSE_MEDIA)
          ?await batches(db,path,d,s,async(id,owner)=>{
            const found=await recheckImage(db,v,id,owner)
            await verify()
            return found
-         })
+         },!!env.MUSE_MEDIA)
          :await studioService(db,cloudRequest,v,env.KIE_API_KEY,true,env)(path,d,s,verify)
+       if((path==='/studio/batch-add'&&d.variant==='muse')||(path==='/studio/batch-action'&&['resume','retry'].includes(d.action)))ctx.waitUntil(dispatchMuse(db,env.MUSE_MEDIA))
        if(path==='/studio/batch-action'&&output.queued)ctx.waitUntil(fillSlots(db,v,ctx))
        if(d.kind==='image'&&(path==='/studio/create'||path==='/studio/batch-add'||(path==='/studio/regenerate'&&output.queued)))ctx.waitUntil(fillSlots(db,v,ctx))
        if(path==='/studio/results'&&output.canvasPending){
