@@ -1,0 +1,29 @@
+{$MUSE_DOMAIN} {
+  @create {
+    method POST
+    path /v1/videos
+  }
+  @query {
+    method GET
+    path_regexp task ^/v1/videos/[A-Za-z0-9_-]+$
+  }
+  @video {
+    method GET HEAD
+    path_regexp file ^/v1/media/[A-Za-z0-9_.-]+\.mp4$
+  }
+  handle @create {
+    request_body {
+      max_size 15MB
+    }
+    reverse_proxy muse:18610
+  }
+  handle @query {
+    reverse_proxy muse:18610
+  }
+  handle @video {
+    reverse_proxy muse:18610
+  }
+  handle {
+    respond 404
+  }
+}

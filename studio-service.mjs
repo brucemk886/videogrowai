@@ -1,3 +1,4 @@
+import {museClient} from './muse.mjs'
 import {analyzeVideo,videoLibrary,expandReference} from './reference-video.mjs'
 import {parseCanvas} from './canvas.mjs'
 import {enqueueImage,regenerateImage,station} from './canvas-queue.mjs'
@@ -156,7 +157,8 @@ const publishedOutputs=`WITH replaced AS (
  GROUP BY jobId
 ) `
 
-export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=true){
+export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=true,env={}){
+ const muse=museClient(env,request)
  const profiles=owner=>db.prepare('SELECT accountId,name,mode,enabled,version,ttoId,web FROM studio_profiles WHERE owner=? ORDER BY rowid').all(owner)
  const byId=(owner,id)=>db.prepare('SELECT * FROM studio_profiles WHERE owner=? AND accountId=?').get(owner,id)
  function videoIds(result){
@@ -177,12 +179,13 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    if(['/studio/credits','/studio/connect','/studio/configure','/studio/remove'].includes(path))permit(s.role==='admin')
    if(path==='/studio/download'){
      permit(allowed(s,'movie'))
-     const job=await db.prepare("SELECT owner,urls FROM studio_jobs WHERE id=? AND kind='movie' AND status='completed'").get(d.id)
+     const job=await db.prepare("SELECT owner,urls,version FROM studio_jobs WHERE id=? AND kind='movie' AND status='completed'").get(d.id)
      permit(job&&(job.owner===s.id||s.role==='admin'))
      const href=JSON.parse(job.urls)[d.index]
      check(Number.isInteger(d.index)&&https(href),'视频不存在，请刷新生成结果')
      const url=new URL(href)
-     check(!url.port&&/\.(tiktokcdn(-us|-eu)?|tiktok|tiktokv|byteoversea|byteimg|ibyteimg|ibytedtos|bytepluscdn|bytevod|bytedance|ttwstatic)\.com$/.test(url.hostname),'暂不支持该视频域名，请打开视频后另存')
+     if(job.version==='muse')muse.media(href)
+     else check(!url.port&&/\.(tiktokcdn(-us|-eu)?|tiktok|tiktokv|byteoversea|byteimg|ibyteimg|ibytedtos|bytepluscdn|bytevod|bytedance|ttwstatic)\.com$/.test(url.hostname),'暂不支持该视频域名，请打开视频后另存')
      const response=await request(url,{redirect:'error',signal:AbortSignal.timeout(300000)}).catch(()=>null)
      const mime=response?.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
      check(response?.status===200&&response.body&&['video/mp4','application/mp4','application/octet-stream','binary/octet-stream'].includes(mime),'视频下载失败，请在生成结果中更新链接后重试')
@@ -273,17 +276,22 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
        for(const r of reruns)if(r.sourceId===row.id)row.reruns[r.idx]??=r
      }
      const canvasPending=rows.some(row=>Object.values(row.reruns).some(r=>['queued','preparing','sending','uncertain'].includes(r.state)))||rows.some(row=>['canvas:queued','canvas:preparing','canvas:sending','canvas:uncertain'].includes(row.status))
-     if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
+     if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:row.channel==='muse'?muse.available(s):!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
      for(const row of [...channels,...rows]){
+       if(row.channel==='muse'){row.name='Muse';row.accountId='muse'}
        const share=delegated.find(a=>a.version===row.channel)
        if(share){row.originalId=share.originalId;row.accountId=share.accountId}
        else if(!admin&&row.profileOwner!==s.id){row.accountId=null;row.name=null}
        delete row.profileOwner
      }
-     return {canvasPending,channels,total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,channel:row.channel,originalId:row.originalId,accountId:row.accountId,name:row.name,submitter:row.submitter,active:!!row.accountId}))}
+     return {canvasPending,channels,total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,channel:row.channel,originalId:row.originalId,accountId:row.accountId,name:row.name,submitter:row.submitter,active:row.channel==='muse'?muse.available(s):!!row.accountId}))}
    }
    const kind=d.kind
    permit(['image','movie'].includes(kind)&&allowed(s,kind))
+   if(path==='/studio/muse-create'){
+     permit(kind==='movie')
+     return muse.create(db,d,s,verify)
+   }
    const owner=s.id,accounts=[...await profiles(owner),...delegated]
    const auto=!!batch||s.role!=='admin'
    const pool=accounts.filter(a=>kind==='image'?a.web:a.enabled&&a.mode==='seedance'&&(a.web||a.ttoId))
@@ -310,9 +318,10 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    const id=d.accountId??(accounts.length===1?accounts[0].accountId:'default')
    if(path==='/studio/list'){
      const rows=await db.prepare('SELECT * FROM studio_jobs WHERE owner=? AND kind=? ORDER BY created DESC LIMIT 50').all(owner,kind)
-     if(auto)return {connected:!!pool.length,accounts:[],automatic:pool.length?{web:!!webPool.length,officialOnly}:null,
-       jobs:rows.map(row=>({...publicJob(row),active:accounts.some(a=>a.version===row.version)}))}
-     return {connected:!!accounts.length,accounts:accounts.map(({version,...item})=>item),jobs:rows.map(row=>{
+     if(auto)return {museReady:muse.available(s),connected:!!pool.length,accounts:[],automatic:pool.length?{web:!!webPool.length,officialOnly}:null,
+       jobs:rows.map(row=>({...publicJob(row),active:row.version==='muse'?muse.available(s):accounts.some(a=>a.version===row.version)}))}
+     return {museReady:muse.available(s),connected:!!accounts.length,accounts:accounts.map(({version,...item})=>item),jobs:rows.map(row=>{
+       if(row.version==='muse')return {...publicJob(row),active:muse.available(s),name:'Muse',accountId:'muse'}
        const match=accounts.find(a=>a.version===row.version)
        return {...publicJob(row),active:!!match,accountId:match?.accountId,name:match?.name}
      })}
@@ -348,6 +357,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    if(path==='/studio/query'){
      const job=await db.prepare('SELECT * FROM studio_jobs WHERE id=? AND kind=?').get(d.id,kind)
      permit(job&&(job.owner===owner||s.role==='admin'))
+     if(job.version==='muse')return publicJob(await muse.query(db,job,s))
      const source=await db.prepare('SELECT profile,owner FROM studio_profiles WHERE version=?').get(job.version)
      permit(source&&(source.owner===job.owner||delegated.some(a=>a.version===job.version)||s.role==='admin'&&!!await db.prepare("SELECT id FROM users WHERE id=? AND role='admin' AND enabled=1").get(source.owner)))
      permit(source)

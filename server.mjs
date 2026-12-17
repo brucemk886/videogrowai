@@ -120,7 +120,7 @@ export function app(request=fetch,initial=process.env.GEELARK_TOKEN?.trim(),conf
      }else{
        let body=''
        req.setEncoding('utf8')
-       for await(const chunk of req){body+=chunk;check(body.length<(path==='/studio/upload'?14500000:path.startsWith('/studio/batch-')?480000:path==='/studio/product-save'?1950000:path==='/admin/groups'?120000:path==='/works'?2000000:32000),'请求过长')}
+       for await(const chunk of req){body+=chunk;check(body.length<(path==='/studio/muse-create'?14500000:path==='/studio/upload'?14500000:path.startsWith('/studio/batch-')?480000:path==='/studio/product-save'?1950000:path==='/admin/groups'?120000:path==='/works'?2000000:32000),'请求过长')}
        d=JSON.parse(body)
      }
      if(path==='/login')return send(auth.login(d,res))

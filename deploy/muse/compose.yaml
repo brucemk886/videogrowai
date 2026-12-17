@@ -1,0 +1,29 @@
+name: videogrow-muse
+services:
+  muse:
+    build:
+      context: https://github.com/czg86389-hub/muse2api.git#999a9561329ea47428e2f50b8704d8ece0bad809
+    restart: unless-stopped
+    shm_size: 2gb
+    ports:
+      - "127.0.0.1:18610:18610"
+    volumes:
+      - muse-data:/app/data
+    environment:
+      MUSE2API_KEY: ${MUSE2API_KEY:?Set MUSE2API_KEY}
+      MUSE2API_PUBLIC_BASE: https://${MUSE_DOMAIN:?Set MUSE_DOMAIN}
+      MUSE2API_CONCURRENCY: "1"
+      MUSE2API_VIDEO_TIMEOUT: "600"
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [muse]
+    ports: ["80:80", "443:443"]
+    environment:
+      MUSE_DOMAIN: ${MUSE_DOMAIN:?Set MUSE_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+volumes:
+  muse-data:
+  certificates:

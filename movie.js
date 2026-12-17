@@ -4,12 +4,32 @@ mountStudio("movie", `
       <div class="page-header">
         <div>
           <div class="page-title">生成视频</div>
-          <div class="page-desc">使用单个账号生成 TikTok 视频</div>
+          <div class="page-desc">选择生成平台，提交视频后可在生成结果中预览、下载和发布</div>
         </div>
         <a href="#profiles" class="btn btn-outline btn-sm">管理账号</a>
       </div>
 
-      <div class="card">
+      <div class="form-group">
+        <label class="form-label" for="gen-platform">生成平台</label>
+        <select id="gen-platform" class="form-select"><option value="symphony">TikTok Symphony</option><option value="muse">Muse</option></select>
+      </div>
+      <div class="card" id="gen-muse" hidden>
+        <div class="card-title">Muse 视频生成</div>
+        <div class="form-row">
+          <label class="form-group">画面比例<select class="form-select" id="gen-muse-size"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
+          <label class="form-group">期望时长（秒）<input class="form-input" type="number" id="gen-muse-duration" min="4" max="15" value="5"></label>
+        </div>
+        <label class="form-group">提示词<textarea class="form-textarea" id="gen-muse-prompt" maxlength="3000" placeholder="描述主体、动作、镜头和场景"></textarea></label>
+        <div class="form-group">
+          <label class="form-label" for="gen-muse-files">参考图片（选填）</label>
+          <input type="file" id="gen-muse-files" accept="image/jpeg,image/png,image/webp" multiple>
+          <div class="refStrip" id="gen-muse-preview"></div>
+          <div class="form-hint">不选图片时使用文生视频。最多 4 张，合计 10 MB，第一张作为起始画面参考。</div>
+        </div>
+        <p id="gen-muse-status" role="status">正在读取 Muse 配置…</p>
+        <button type="button" class="btn btn-primary" id="gen-muse-submit" disabled>使用 Muse 生成视频</button>
+      </div>
+      <div class="card" id="gen-symphony">
         <div class="card-title">🎬 生成设置</div>
 
         <div class="form-group">

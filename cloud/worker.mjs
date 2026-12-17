@@ -56,7 +56,7 @@ export default {
    }
    check(req.headers.get('origin')===url.origin&&req.headers.get('x-studio')==='1','来源无效',403)
    const size=Number(req.headers.get('content-length'))
-   check(size>0&&size<=(path==='/studio/reference-video'?12582912:path==='/upload'?100000000:path==='/studio/upload'?14500000:path.startsWith('/studio/batch-')?480000:path==='/studio/product-save'?1950000:path==='/admin/groups'?120000:path==='/works'?1950000:32000),'请求大小无效',413)
+   check(size>0&&size<=(path==='/studio/muse-create'?14500000:path==='/studio/reference-video'?12582912:path==='/upload'?100000000:path==='/studio/upload'?14500000:path.startsWith('/studio/batch-')?480000:path==='/studio/product-save'?1950000:path==='/admin/groups'?120000:path==='/works'?1950000:32000),'请求大小无效',413)
    let d
    if(path==='/studio/reference-video'){
      check(s&&!s.reset&&s.nonce===req.headers.get('x-session')&&(allowed(s,'movie')||allowed(s,'image')),'请检查登录和权限',403)
@@ -72,7 +72,7 @@ export default {
    if(path.startsWith('/studio/')){
      if(['/studio/canvas-start','/studio/canvas-poll'].includes(path))return send({error:'已切换至云端自动生成，请刷新页面'},409)
      check(!s.reset,'请先修改初始密码',403)
-     const lock=path==='/studio/create'
+     const lock=path==='/studio/create'||path==='/studio/muse-create'
      if(lock){check(!pending.has(s.id),'正在提交，请勿重复操作');pending.add(s.id)}
      try{
        const output=path==='/studio/batch-list'||path==='/studio/batch-action'
@@ -81,7 +81,7 @@ export default {
            await verify()
            return found
          })
-         :await studioService(db,cloudRequest,v,env.KIE_API_KEY)(path,d,s,verify)
+         :await studioService(db,cloudRequest,v,env.KIE_API_KEY,true,env)(path,d,s,verify)
        if(path==='/studio/batch-action'&&output.queued)ctx.waitUntil(fillSlots(db,v,ctx))
        if(d.kind==='image'&&(path==='/studio/create'||path==='/studio/batch-add'||(path==='/studio/regenerate'&&output.queued)))ctx.waitUntil(fillSlots(db,v,ctx))
        if(path==='/studio/results'&&output.canvasPending){

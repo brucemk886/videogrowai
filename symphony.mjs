@@ -26,5 +26,5 @@ export function symphony(db,request,canvasOnly=true){
  if(!columns.some(c=>c.name==='web'))db.exec('ALTER TABLE studio_profiles ADD COLUMN web INTEGER DEFAULT 1')
  if(!db.prepare('PRAGMA table_info(studio_jobs)').all().some(c=>c.name==='vids'))db.exec("ALTER TABLE studio_jobs ADD COLUMN vids TEXT DEFAULT '[]'")
  db.exec("CREATE INDEX IF NOT EXISTS studio_owner_jobs ON studio_jobs(owner,kind,created DESC); CREATE INDEX IF NOT EXISTS studio_version_jobs ON studio_jobs(version,remote)")
- return studioService(db,request===fetch?studioFetch:request,{protect,unprotect},process.env.KIE_API_KEY,canvasOnly)
+ return studioService(db,request===fetch?studioFetch:request,{protect,unprotect},process.env.KIE_API_KEY,canvasOnly,process.env)
 }

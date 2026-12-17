@@ -138,6 +138,63 @@ function referenceUploader(prefix){
  </details>`}
  `
 }
+function mountMuse(el,call,reload){
+ const platform=el('platform'),card=el('muse'),files=el('muse-files'),button=el('muse-submit'),status=el('muse-status')
+ let selected=[],ready=false,sending=false
+ platform.onchange=()=>{
+   card.hidden=platform.value!=='muse'
+   el('symphony').hidden=!card.hidden
+ }
+ function preview(){
+   const box=el('muse-preview')
+   box.replaceChildren()
+   selected.forEach((file,i)=>{
+     const remove=document.createElement('button'),img=document.createElement('img')
+     remove.type='button';remove.title='移除 '+file.name
+     img.width=72;img.height=72;img.style.objectFit='contain';img.alt=file.name
+     img.onload=img.onerror=()=>URL.revokeObjectURL(img.src)
+     img.src=URL.createObjectURL(file)
+     remove.append(img,' ×')
+     remove.onclick=()=>{if(!sending){selected.splice(i,1);preview()}}
+     box.append(remove)
+   })
+ }
+ files.onchange=()=>{
+   const next=selected.concat([...files.files])
+   files.value=''
+   if(next.length>4||next.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type))||next.reduce((n,f)=>n+f.size,0)>10485760)return status.textContent='请选择最多 4 张 JPG、PNG 或 WebP 图片，合计不超过 10 MB'
+   selected=next;preview()
+   if(ready)status.textContent=''
+ }
+ button.onclick=async()=>{
+   if(!ready||sending)return
+   const prompt=el('muse-prompt').value.trim(),size=el('muse-size').value,duration=Number(el('muse-duration').value)
+   if(!prompt)return status.textContent='请填写视频提示词'
+   if(!Number.isInteger(duration)||duration<4||duration>15)return status.textContent='请输入 4 至 15 秒的整数时长'
+   if(!confirm('向 Muse 提交 '+(selected.length?selected.length+' 张参考图和':'')+'提示词？将使用 Muse 账号额度。'))return
+   sending=files.disabled=button.disabled=platform.disabled=true
+   status.textContent='正在提交到 Muse…'
+   try{
+     const images=await Promise.all(selected.map(file=>new Promise((resolve,reject)=>{
+       const reader=new FileReader()
+       reader.onload=()=>resolve(reader.result)
+       reader.onerror=()=>reject(Error('读取图片失败'))
+       reader.readAsDataURL(file)
+     })))
+     await call('muse-create',{prompt,size,duration,images})
+     status.textContent='已提交，生成进度将在下方和「生成结果」中更新。'
+     await reload().catch(()=>{status.textContent='已提交，请在生成结果中刷新查看。'})
+   }catch(e){status.textContent=e.message+'。请先核对任务记录再重试。'}
+   finally{sending=files.disabled=platform.disabled=false;button.disabled=!ready}
+ }
+ return {
+   ready(value){
+     if(ready!==!!value||!value)status.textContent=value?'使用 Muse 账号额度，实际时长和比例以成片为准。':'Muse 尚未连接或未授权，请联系管理员。'
+     ready=!!value;button.disabled=!ready||sending
+   },
+   symphony(){platform.value='symphony';platform.onchange()}
+ }
+}
 function mountStudio(kind,html){
  const root=$(kind),panel=root.attachShadow({mode:'open'}),imageMode=kind==='image'
  panel.innerHTML='<link rel="stylesheet" href="/symphony.css">'+html
@@ -147,14 +204,18 @@ function mountStudio(kind,html){
  const noAccount=isAdmin?'请先在「生成账号管理」导入账号':'请联系管理员分配 Symphony 账号'
  const el=id=>q('#'+(imageMode?'image':'gen')+'-'+id)
  const picker=el('account'),method=el('type'),refs=el('reference-urls'),grid=el('reference-grid'),submit=el('submit')
- const message=text=>q('.notice').textContent=text
+ const message=text=>{
+   const notice=!imageMode&&!el('muse').hidden?el('muse-status'):q('.notice')
+   notice.textContent=text
+ }
  const call=(path,data={})=>api('studio/'+path,{kind,accountId:picker.value||undefined,...data})
+ const museUI=imageMode?null:mountMuse(el,call,()=>list())
  let jobs=[],accounts=[],submitting=false,reading=false,uploading=false,round=0
  const selected=()=>accounts.find(a=>a.accountId===picker.value)
  const type=()=>imageMode?'I2I':method.value
  const max=()=>({I2I:4,T2V:0,I2V:2,R2V:9})[type()]
  const images=()=>[...new Set(refs.value.trim().split(/\s+/).filter(Boolean))]
- const drop=q('.refDrop'),choose=q('.refChoose'),input=q('input[type=file]'),thumbs=q('.refThumbs')
+ const drop=q('.refDrop'),choose=q('.refChoose'),input=drop.querySelector('input[type=file]'),thumbs=q('.refThumbs')
  const links=q('.refLinks'),queue=[],previews=new Map(),clearRefs=q('.refClear')
  clearRefs.onclick=()=>{
    libraryVersion++
@@ -237,7 +298,7 @@ function mountStudio(kind,html){
      method.disabled=uploading||submitting||!!queue.length
    }
    if(model)model.disabled=duration.disabled=uploading||submitting
-   if(!isAdmin&&!a&&round>0)message(noAccount)
+   if(!isAdmin&&!a&&round>0)q('.notice').textContent=noAccount
    credits();pricing()
    el('reference-count').textContent='已选 '+(images().length+queue.length+productCount)+'/'+max()+' 张'+(productCount?'（含产品图 '+productCount+' 张）':'')
    renderUploads(a)
@@ -348,7 +409,7 @@ function mountStudio(kind,html){
      const row=document.createElement('article')
      const status={processing:job.active?'生成中':'原连接不可用',completed:'已完成',failed:'生成失败'}[job.status]
      const label=document.createElement('strong')
-     label.textContent=!isAdmin?[status,new Date(job.created).toLocaleString()].join(' · '):[job.name||'已移除账号',job.official?'官方 API':'网页',status,new Date(job.created).toLocaleString()].join(' · ')
+     label.textContent=!isAdmin?[status,new Date(job.created).toLocaleString()].join(' · '):[job.name||'已移除账号',job.accountId==='muse'?'视频':job.official?'官方 API':'网页',status,new Date(job.created).toLocaleString()].join(' · ')
      const prompt=document.createElement('div')
      prompt.textContent=job.prompt
      row.append(label,prompt)
@@ -374,7 +435,7 @@ function mountStudio(kind,html){
              select(null)
              if($('url').hidden)$('mode').click()
              $('url').value=url;$('ai').checked=true
-             showPicked([{kind:'movie',url}])
+             showPicked([{kind:'movie',url,id:job.id,index:i}])
              location.hash='publish'
            }
          }
@@ -385,6 +446,7 @@ function mountStudio(kind,html){
    }
  }
  if(!imageMode)window.addEventListener('studio-image',e=>{
+   museUI.symphony()
    const target=accounts.find(a=>a.accountId===e.detail.accountId&&a.enabled&&a.mode==='seedance')
    if(uploading||submitting)return message('当前视频任务正在提交或上传，请稍后再试')
    clearAssets()
@@ -395,6 +457,7 @@ function mountStudio(kind,html){
    const current=++round
    const state=await call('list')
    if(current!==round)return
+   museUI?.ready(state.museReady)
    const previous=picker.value
    const previousChannel=officialMode()
    accounts=isAdmin?state.accounts.filter(a=>!imageMode||a.web):state.automatic?[{accountId:'auto',name:'自动分配',mode:'seedance',enabled:true,web:state.automatic.web,ttoId:state.automatic.officialOnly}]:[];jobs=state.jobs
@@ -620,7 +683,7 @@ function mountStudio(kind,html){
  const load=e=>{creditKey='';return list(e?.detail).then(()=>{if(!imageMode&&!root.hidden&&el('wait').checked)return sync(false)}).catch(e=>message(e.message))}
  window.addEventListener('studiochange',load)
  window.addEventListener('hashchange',()=>{if(!root.hidden)load();else{creditKey='';for(const v of panel.querySelectorAll('video'))v.pause()}})
- if(!imageMode)setInterval(()=>{if(el('wait').checked&&!document.hidden&&!root.hidden)sync(false)},15000)
+ if(!imageMode)setInterval(()=>{if((el('wait').checked||!el('muse').hidden)&&!document.hidden&&!root.hidden)sync(false)},15000)
  update();load()
 }
 
