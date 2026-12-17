@@ -246,6 +246,36 @@ try{
  })
  assert.deepEqual(partialResult[1],[0,2,3].map(n=>'job'+partialResult[0]+'-'+n))
  assert.equal(partialResult[2],'Title '+partialResult[0])
+ await page.evaluate(()=>{
+   window.deleted=[]
+   api=async(path,d)=>{
+     if(path==='studio/results-delete'){deleted.push(...d.items);return {count:d.items.length}}
+     if(path!=='studio/results')throw Error(path)
+     const jobs=[0,1,2,3,4].map(i=>({id:'vid'+i,status:'completed',kind:'movie',productName:'Cup',videoGroup:{id:'topic'+i,group:i+1,index:1,topic:'Demo'},created:1,urls:['data:video/mp4;base64,AAAA']}))
+     jobs.push({id:'photo',kind:'image',created:1,status:'completed',urls:['data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=']})
+     return {page:1,pages:1,channels:[],total:jobs.length-deleted.length,jobs:jobs.filter(j=>!deleted.some(v=>v.id===j.id))}
+   }
+   location.hash='results'
+ })
+ await page.waitForSelector('.videoTopic',{timeout:3000})
+ for(const width of [1280,1440,1920]){
+   await page.setViewport({width,height:900})
+   const positions=await page.$$eval('#resultCards .mediaTile',nodes=>nodes.map(n=>n.getBoundingClientRect().top))
+   assert.equal(positions[0],positions[3])
+   assert.ok(positions[4]>positions[0])
+ }
+ const removed=await page.evaluate(async()=>{
+   const checks=document.querySelectorAll('.pickMedia input')
+   checks[0].click();checks[5].click()
+   if(!$('publishSelected').disabled||$('deleteSelected').hidden)throw Error('mixed selection')
+   window.confirm=()=>false
+   await $('deleteSelected').onclick()
+   if(deleted.length)throw Error('cancelled delete')
+   window.confirm=()=>true
+   await $('deleteSelected').onclick()
+   return [deleted,document.querySelectorAll('.mediaTile').length]
+ })
+ assert.deepEqual(removed,[[{id:'vid0',index:0},{id:'photo',index:0}],4])
  assert.deepEqual(errors,[])
  console.log('gallery UI passed, 20 images, 4 posts, 4 accounts, overrides, direct photo navigation, reorder, partial albums and 7 scheduled posts')
 }finally{await browser.close()}

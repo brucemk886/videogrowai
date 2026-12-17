@@ -399,6 +399,19 @@ test('result publication filters individual outputs before pagination, only on s
  record('last',3,[{id:'pics',index:1}])
  assert.equal((await load({kind:'image'})).total,0)
  assert.equal((await load({kind:'movie'})).total,11)
+ const dismiss=(items,actor=user)=>run('/studio/results-delete',{items},actor,()=>{})
+ const pic={id:'pics',index:1}
+ await assert.rejects(dismiss([pic],{...user,id:'bob'}))
+ await assert.rejects(dismiss([pic,{id:'pics',index:8}]))
+ assert.equal((await load({publication:'all'})).total,13)
+ assert.deepEqual(await dismiss([pic,...clip]),{count:2})
+ const visible=await load({publication:'published'})
+ assert.equal(visible.total,1)
+ assert.deepEqual(visible.jobs[0].replaced,[1])
+ assert.deepEqual(await publicationSources(db,user,{sources,kind:'image'}),sources)
+ assert.deepEqual(await dismiss(sources),{count:2})
+ assert.equal((await load({publication:'all'})).total,11)
+ assert.equal((await run('/studio/results',{publication:'all'},{role:'admin',id:'root'},()=>{})).total,13)
 })
 
 test('single image requests preserve references and full response without fallback',async()=>{

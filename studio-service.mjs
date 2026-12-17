@@ -145,10 +145,14 @@ export async function publicationSources(db,s,d){
  return refs.map(({id,index})=>({id,index}))
 }
 
-const publishedOutputs=`WITH replaced AS (
- SELECT json_extract(q.plan,'$.origin') AS id,json_group_array(json_extract(q.plan,'$.originIndex')) AS slots FROM creative_queue q
+const publishedOutputs=`WITH excluded AS (
+ SELECT job AS id,slot FROM result_dismissals WHERE viewer=?
+ UNION ALL
+ SELECT json_extract(q.plan,'$.origin') AS id,json_extract(q.plan,'$.originIndex') AS slot FROM creative_queue q
  JOIN studio_jobs j ON j.id=q.id AND j.status='completed' AND json_array_length(j.urls)>0
- WHERE json_extract(q.plan,'$.origin') IS NOT NULL GROUP BY json_extract(q.plan,'$.origin')
+ WHERE json_extract(q.plan,'$.origin') IS NOT NULL
+), replaced AS (
+ SELECT id,json_group_array(DISTINCT slot) AS slots FROM excluded GROUP BY id
 ), published AS (
  SELECT json_extract(r.value,'$.id') AS jobId,
         json_group_array(DISTINCT json_extract(r.value,'$.index')) AS indices
@@ -251,6 +255,26 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    const ids=s.role==='admin'?[]:(s.policy?.studioIds||[])
    const shared=ids.length?await db.prepare("SELECT p.version,p.accountId AS originalId,p.name,p.mode,p.enabled,p.web,p.ttoId IS NOT NULL AS official FROM studio_profiles p JOIN users u ON u.id=p.owner WHERE u.role='admin' AND u.enabled=1 AND p.version IN ("+ids.map(()=>'?').join(',')+") ORDER BY p.rowid").all(...ids):[]
    const delegated=shared.map(a=>({...a,accountId:'shared:'+a.version,shared:true,ttoId:a.official?'shared':null}))
+   if(path==='/studio/results-delete'){
+     const items=d.items,kinds=['image','movie'].filter(k=>allowed(s,k))
+     permit(kinds.length)
+     check(Array.isArray(items)&&items.length>0&&items.length<=300&&items.every(v=>typeof v?.id==='string'&&v.id.length>0&&v.id.length<=128&&Number.isInteger(v.index)&&v.index>=0),'请选择 1–300 个生成结果')
+     const keys=JSON.stringify(items.map(({id,index})=>[id,index]))
+     await verify()
+     // Hide only in this viewer's results. Keep stable source indices for scheduled posts.
+     const rows=await db.prepare(`WITH requested AS (
+       SELECT DISTINCT json_extract(value,'$[0]') id,json_extract(value,'$[1]') slot FROM json_each(?)
+     ), eligible AS (
+       SELECT r.id,r.slot FROM requested r JOIN studio_jobs j ON j.id=r.id
+       WHERE (j.owner=? OR ?=1) AND j.kind IN (SELECT value FROM json_each(?))
+         AND j.status='completed' AND json_type(j.urls,'$['||r.slot||']')='text'
+     )
+     INSERT OR REPLACE INTO result_dismissals(viewer,job,slot)
+     SELECT ?,id,slot FROM eligible WHERE (SELECT count(*) FROM eligible)=(SELECT count(*) FROM requested)
+     RETURNING slot`).all(keys,s.id,Number(s.role==='admin'),JSON.stringify(kinds),s.id)
+     check(rows.length,'所选结果不可用或无权删除，请刷新后重试')
+     return {count:rows.length}
+   }
    if(path==='/studio/results'){
      const kinds=['image','movie'].filter(k=>allowed(s,k))
      permit(kinds.length&&(!d.kind||kinds.includes(d.kind)))
@@ -272,6 +296,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      const from=' FROM '+resultsTable+' j LEFT JOIN studio_profiles p ON p.version=j.version LEFT JOIN users u ON u.id=j.owner '
      const fields="j.version AS channel,p.owner AS profileOwner,p.accountId,p.name,u.name AS submitter"
      const channels=admin?await db.prepare('SELECT DISTINCT '+fields+from+'WHERE '+scope+' ORDER BY submitter,p.name').all(...params):[]
+     params.unshift(s.id)
      const publication=d.publication??'unpublished'
      check(['unpublished','published','all'].includes(publication),'发布状态无效')
      let filter=from+'LEFT JOIN creative_queue cq ON cq.id=j.id AND cq.owner=j.owner LEFT JOIN products pr ON pr.id=cq.product LEFT JOIN published pub ON pub.jobId=j.id LEFT JOIN replaced old ON old.id=j.id WHERE '+scope

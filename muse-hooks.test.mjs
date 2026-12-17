@@ -111,7 +111,7 @@ test('creative center Muse variants stay out of Symphony and track native callba
  const {device,key}=await manage('bind')
  await api('verify','GET',null,key)
  sql.exec("INSERT INTO products(id,name,edited,thumb,photo) VALUES('p','Cup',1,'thumb','data:image/jpeg;base64,YQ==')")
- const data={kind:'movie',variant:'muse',duration:15,size:'9:16',product:'p',edited:1,batch:crypto.randomUUID(),refs:[0],rows:[1,2].map(index=>({prompt:'Cup '+index,topic:'demo',people:'family',scene:'home',format:'review',style:'simple',key:'demo',video:{group:1,index,caption:'Test'}}))}
+ const data={kind:'movie',variant:'muse',duration:30,size:'9:16',product:'p',edited:1,batch:crypto.randomUUID(),refs:[0],rows:[1,2].map(index=>({prompt:'Cup '+index,topic:'demo',people:'family',scene:'home',format:'review',style:'simple',key:'demo',video:{group:1,index,caption:'Test'}}))}
  const add=()=>batches(db,'/studio/batch-add',data,{role:'admin',id:'u'},null,true)
  await add();await add()
  await drain(db,()=>assert.fail())
@@ -119,7 +119,7 @@ test('creative center Muse variants stay out of Symphony and track native callba
  assert.equal(db.all("SELECT id FROM studio_jobs WHERE version='muse-hook'").length,2)
  assert.equal((await api('status?device='+device)).has_task,true)
  const {task}=await api('claim','POST',null,key)
- assert.equal(task.duration,15)
+ assert.equal(task.duration,30)
  await api('fail?id='+task.task_id,'POST',null,key)
  const row=db.first('SELECT * FROM creative_queue WHERE id=?',task.task_id)
  assert.equal(row.state,'failed')

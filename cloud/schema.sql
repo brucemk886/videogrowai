@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS jobs(owner TEXT,account TEXT,id TEXT,entry TEXT,PRIMA
 CREATE TABLE IF NOT EXISTS permissions(owner TEXT PRIMARY KEY,settings TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS geelark(owner TEXT PRIMARY KEY,secret TEXT NOT NULL,scope TEXT NOT NULL,expires INTEGER);
 CREATE TABLE IF NOT EXISTS studio_profiles(owner TEXT,accountId TEXT,name TEXT,mode TEXT,enabled INTEGER,profile TEXT,version TEXT UNIQUE,ttoId TEXT,web INTEGER DEFAULT 1,PRIMARY KEY(owner,accountId));
+CREATE TABLE IF NOT EXISTS result_dismissals(viewer TEXT NOT NULL,job TEXT NOT NULL,slot INTEGER NOT NULL,PRIMARY KEY(viewer,job,slot));
 CREATE TABLE IF NOT EXISTS studio_jobs(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,version TEXT,remote TEXT,prompt TEXT,created INTEGER,status TEXT,urls TEXT,vids TEXT DEFAULT '[]');
 CREATE INDEX IF NOT EXISTS studio_owner_jobs ON studio_jobs(owner,kind,created DESC);
 CREATE INDEX IF NOT EXISTS studio_version_jobs ON studio_jobs(version,remote);

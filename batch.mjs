@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {refreshReferences} from './canvas-queue.mjs'
 import {allowed,permit} from './permissions.mjs'
 export const batchSchema=[topicSchema,
+ 'CREATE TABLE IF NOT EXISTS result_dismissals(viewer TEXT NOT NULL,job TEXT NOT NULL,slot INTEGER NOT NULL,PRIMARY KEY(viewer,job,slot));',
  "CREATE TABLE IF NOT EXISTS creative_tags(owner TEXT,product TEXT,config TEXT NOT NULL,PRIMARY KEY(owner,product))",
  "CREATE TABLE IF NOT EXISTS creative_queue(id TEXT PRIMARY KEY,owner TEXT,batch TEXT,kind TEXT,product TEXT,plan TEXT,state TEXT,created INTEGER,touched INTEGER,error TEXT DEFAULT '')",
  "CREATE INDEX IF NOT EXISTS creative_state ON creative_queue(state,touched)",
@@ -113,7 +114,7 @@ export async function batches(db,path,d,s,recheckImage,allowMuse=false){
  const native=kind==='movie'&&variant==='muse'
  if(native){
    permit(allowMuse)
-   check(Number.isInteger(duration)&&duration>=4&&duration<=15&&['9:16','16:9','1:1'].includes(d.size),'请选择 Muse 时长和比例')
+   check(Number.isInteger(duration)&&duration>=4&&duration<=30&&['9:16','16:9','1:1'].includes(d.size),'请选择 Muse 时长和比例')
    check(await musePoolOwner(db,s),'请先在视频生成页绑定并验证 Muse 账号')
  }else if(kind==='movie')check(['mini','fast','standard'].includes(variant)&&Number.isInteger(duration)&&duration>=4&&duration<=15,'模型或时长无效')
  const expanded=d.rows.flatMap((row,group)=>{
