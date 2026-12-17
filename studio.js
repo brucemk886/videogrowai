@@ -244,6 +244,33 @@ function mountMuse(el,call,reload,removeResult){
    el('symphony').hidden=!card.hidden
    if(!card.hidden&&native())inspect()
  }
+ const draftNote=el('muse-draft')
+ let originalCount=0,processingDraft=false
+ window.openMuseDraft=draft=>{
+   if(sending)throw Error('Muse 正在提交，请稍后再试')
+   if((selected.length||el('muse-prompt').value.trim())&&!confirm('将原任务带入 Muse，替换当前提示词和参考图？'))return false
+   const images=draft.images.map((data,i)=>{
+     const [prefix,body]=data.split(',')
+     const type=prefix.slice(5,-7)
+     return new File([Uint8Array.from(atob(body),v=>v.charCodeAt(0))],'参考图 '+(i+1),{type})
+   })
+   originalCount=draft.count||0
+   processingDraft=draft.status==='processing'
+   platform.value='muse'
+   el('channel').value=draft.native||!isAdmin?'native':'proxy'
+   platform.onchange()
+   el('muse-prompt').value=draft.prompt
+   el('muse-duration').value=draft.duration||5
+   el('muse-size').value=draft.size||'9:16'
+   el('muse-count').value='1'
+   selected=images
+   files.value=''
+   preview()
+   draftNote.hidden=false
+   draftNote.textContent=(processingDraft?'原任务仍在生成，重复提交会另计额度。':'将生成新视频，保留原任务。')+
+     (!draft.native?'旧记录仅保留提示词，请核对时长、比例和参考图。':images.length<originalCount?'原 '+originalCount+' 张参考图已不可用，请重新选择。':images.length?'已带入 '+images.length+' 张原参考图。':'')
+   return true
+ }
  function preview(){
    const box=el('muse-preview')
    box.replaceChildren()
@@ -268,6 +295,7 @@ function mountMuse(el,call,reload,removeResult){
    files.value=''
    if(next.length>4||next.some(f=>!f.url&&!['image/png','image/jpeg','image/webp'].includes(f.type))||next.reduce((n,f)=>n+f.size,0)>10485760)return status.textContent='请选择最多 4 张 JPG、PNG 或 WebP 图片，合计不超过 10 MB'
    selected=next;preview()
+   if(selected.length&&originalCount)draftNote.textContent='当前已选 '+selected.length+' 张参考图，提交前请核对。'
    if(ready)status.textContent=''
  }
  button.onclick=async()=>{
@@ -277,7 +305,8 @@ function mountMuse(el,call,reload,removeResult){
    if(!Number.isInteger(duration)||duration<4||duration>30)return status.textContent='请选择 4 至 30 秒的时长'
    const count=Number(el('muse-count').value)
    if(![1,2,3,4].includes(count))return
-   if(!confirm('生成 '+count+' 条视频，每条独立使用额度。向 Muse 提交 '+(selected.length?selected.length+' 张参考图和':'')+'提示词？将使用 Muse 账号额度。'))return
+   const warn=(processingDraft?'原任务仍在生成，可能重复扣费。':'')+(originalCount&&!selected.length?'未选择参考图，将改为纯文字生成。':'')
+   if(!confirm(warn+'生成 '+count+' 条视频，每条独立使用额度。向 Muse 提交 '+(selected.length?selected.length+' 张参考图和':'')+'提示词？将使用 Muse 账号额度。'))return
    let sent=0
    sending=el('muse-count').disabled=files.disabled=button.disabled=platform.disabled=el('channel').disabled=true
    status.textContent='正在提交到 Muse…'
@@ -295,6 +324,7 @@ function mountMuse(el,call,reload,removeResult){
        if(native())await manage('create',{prompt,size,duration,images})
        else await call('muse-create',{prompt,size,duration,images})
      }
+     draftNote.hidden=true;originalCount=0;processingDraft=false
      status.textContent='已提交 '+sent+' 条视频，生成进度将在下方和「生成结果」中更新。'
      await reload().catch(()=>{status.textContent='已提交，请在生成结果中刷新查看。'})
    }catch(e){status.textContent='已确认提交 '+sent+' / '+count+' 条。'+e.message+'。已停止后续提交，请先核对任务记录再重试。'}
@@ -317,6 +347,7 @@ function mountMuse(el,call,reload,removeResult){
    useResult({url,id,index}){
      if(sending)return false
      if(selected.some(f=>!f.url)&&!confirm('用这张生成结果替换 Muse 中已选的参考图？'))return false
+     draftNote.hidden=true;originalCount=0;processingDraft=false
      selected=[{url,id,index,name:'生成结果',size:0}]
      preview()
      return true

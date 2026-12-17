@@ -271,6 +271,11 @@ if(can('results')){
      const caption=node('div','','assetCaption'),prompt=node('button',j.prompt||title+'生成','assetPrompt')
      prompt.title='查看生成详情';prompt.onclick=()=>showInfo(j)
      const footer=node('div','','assetFooter')
+     const sourceName=j.videoSource||((j.nativeMuse||['muse','muse-hook'].includes(j.channel))?'Muse':'Seedance')
+     if(!image){
+       const badge=node('span',sourceName,'videoSource '+(sourceName==='Muse'?'fromMuse':'fromSeedance'))
+       frame.append(badge)
+     }
      footer.append(node('small',title+(published?' · 已发布':'')+' · '+clock.format(j.created)))
      if(image&&url&&can('movie')){
        const convert=node('button','转为视频','assetConvert')
@@ -279,6 +284,18 @@ if(can('results')){
          location.hash='movie'
        }
        footer.append(convert)
+     }
+     if(!image&&sourceName==='Muse'&&can('movie')){
+       const reuse=node('button','转用 Muse 生成','assetConvert museAgain')
+       reuse.onclick=async()=>{
+         reuse.disabled=true
+         try{
+           const draft=await api('studio/muse-draft',{id:j.id})
+           if(!root.hidden&&window.openMuseDraft(draft))location.hash='movie'
+         }catch(e){notice(e.message)}
+         finally{reuse.disabled=false}
+       }
+       footer.append(reuse)
      }
      if(j.videoGroup){
        const g=j.videoGroup,topic=node('strong',[j.productName,'选题 '+g.group,g.topic].filter(Boolean).join(' · '),'videoTopic')

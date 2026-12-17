@@ -147,7 +147,11 @@ th{background:#f7f8fd;color:#747b95}
 #resultCards .assetPrompt{padding:0;border:none;background:none;font-size:14px;line-height:22px}
 .assetPrompt:hover{color:var(--accent)}
 .assetOwner{font-size:12px;margin-top:3px}
-.assetFooter{display:flex;align-items:center;justify-content:space-between;min-height:30px;gap:4px;margin-top:7px}
+.videoSource{position:absolute;top:10px;right:10px;padding:4px 9px;border-radius:7px;font-size:12px;font-weight:600;pointer-events:none;color:white}
+.assetFrame:has(.videoSource) .assetIndex{top:44px}
+.fromMuse{background:#5b46c9}
+.fromSeedance{background:#116b68}
+.assetFooter{flex-wrap:wrap;display:flex;align-items:center;justify-content:space-between;min-height:30px;gap:4px;margin-top:7px}
 .assetFooter small{font-size:12px}
 #resultCards .assetConvert{border:0;color:var(--accent);background:#f1efff;padding:6px 10px;font-size:12px}
 #resultCards .assetConvert:hover{background:#e4dfff}

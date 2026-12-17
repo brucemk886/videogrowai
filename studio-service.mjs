@@ -171,7 +171,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    return JSON.stringify([...new Set([data,...(Array.isArray(rows)?rows:[]),...extractVideoAssets(data)]
      .map(v=>v?.vid||v?.videoId||v?.video_id||v?.Vid).filter(v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v)))].slice(0,8))
  }
- const publicJob=job=>({...(job.videoGroup?{videoGroup:job.videoGroup}:{}),...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
+ const publicJob=job=>({...(job.kind==='movie'?{videoSource:['muse','muse-hook'].includes(job.version)?'Muse':'Seedance'}:{}),...(job.videoGroup?{videoGroup:job.videoGroup}:{}),...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
  const pending=new Set()
  return async function handle(path,d,s,verify,batch){
    if(path==='/studio/reference-ideas')return expandReference(db,d,s,verify,request,kieKey)
@@ -181,6 +181,33 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    if(path.startsWith('/studio/batch-')&&!(canvasOnly&&path==='/studio/batch-add'&&d.kind==='image'))return batches(db,path,d,s)
    if(path.startsWith('/studio/product'))return products(db,path,d,s)
    if(['/studio/credits','/studio/connect','/studio/configure','/studio/remove'].includes(path))permit(s.role==='admin')
+   if(path==='/studio/muse-draft'){
+     permit(allowed(s,'movie'))
+     const job=await db.prepare("SELECT j.owner,j.prompt,j.version,j.status,j.remote,q.product,q.plan FROM studio_jobs j LEFT JOIN creative_queue q ON q.id=j.id AND q.owner=j.owner WHERE j.id=? AND j.kind='movie' AND j.version IN ('muse','muse-hook')").get(d.id)
+     permit(job&&(job.owner===s.id||s.role==='admin'))
+     const native=job.version==='muse-hook',meta=native?JSON.parse(job.remote):{}
+     const draft={prompt:job.prompt,status:job.status,native,size:meta.size,duration:meta.duration,count:meta.count,images:[]}
+     if(meta.count){
+       const plan=JSON.parse(job.plan||'{}')
+       if(job.product&&plan.refs?.length===meta.count){
+         const row=await db.prepare('SELECT photo FROM products WHERE id=? AND edited=?').get(job.product,plan.edited)
+         if(row?.photo){
+           const photos=row.photo.startsWith('[')?JSON.parse(row.photo):[row]
+           const images=plan.refs.map(i=>photos[i]?.photo)
+           if(images.every(Boolean))draft.images=images
+         }
+       }
+       if(!draft.images.length&&job.status==='processing'&&env.MUSE_MEDIA){
+         const images=await Promise.all(Array.from({length:meta.count},async(_,i)=>{
+           const file=await env.MUSE_MEDIA.get('refs/'+meta.ref+'/'+i)
+           if(file)return 'data:'+file.httpMetadata.contentType+';base64,'+Buffer.from(await file.arrayBuffer()).toString('base64')
+         }))
+         if(images.every(Boolean))draft.images=images
+       }
+     }
+     await verify()
+     return draft
+   }
    if(path==='/studio/result-reference'){
      permit(allowed(s,'movie')&&allowed(s,'image'))
      const job=await db.prepare("SELECT owner,urls FROM studio_jobs WHERE id=? AND kind='image' AND status='completed'").get(d.id)

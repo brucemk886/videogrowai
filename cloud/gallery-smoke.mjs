@@ -252,7 +252,7 @@ try{
      if(path==='studio/results-delete'){deleted.push(...d.items);return {count:d.items.length}}
      if(path!=='studio/results')throw Error(path)
      const jobs=[0,1,2,3,4].map(i=>({id:'vid'+i,status:'completed',kind:'movie',productName:'Cup',videoGroup:{id:'topic'+i,group:i+1,index:1,topic:'Demo'},created:1,urls:['data:video/mp4;base64,AAAA']}))
-     jobs.push({id:'failedMovie',kind:'movie',created:1,status:'failed',urls:[]},{id:'failedImage',kind:'image',created:1,status:'canvas:failed',urls:[]},{id:'running',kind:'movie',created:1,status:'processing',urls:[]})
+     jobs.push({id:'failedMovie',videoSource:'Muse',kind:'movie',created:1,status:'failed',urls:[]},{id:'failedImage',kind:'image',created:1,status:'canvas:failed',urls:[]},{id:'running',kind:'movie',created:1,status:'processing',urls:[]})
      jobs.push({id:'photo',kind:'image',created:1,status:'completed',urls:['data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=']})
      return {page:1,pages:1,channels:[],total:jobs.length-deleted.length,jobs:jobs.filter(j=>!deleted.some(v=>v.id===j.id))}
    }
@@ -265,6 +265,26 @@ try{
    assert.equal(positions[0],positions[3])
    assert.ok(positions[4]>positions[0])
  }
+ assert.equal(await page.$$eval('.fromSeedance',nodes=>nodes.length),6)
+ assert.equal(await page.$$eval('.fromMuse',nodes=>nodes.length),1)
+ const studio=readFileSync('studio.js','utf8')
+ await page.addScriptTag({content:studio.slice(studio.indexOf('function referenceUploader('),studio.indexOf('function mountStudio('))})
+ await page.addScriptTag({content:'function mountStudio(kind,html){document.getElementById(kind).innerHTML=html}\n'+readFileSync('movie.js','utf8')})
+ await page.evaluate(async()=>{
+   const el=id=>$('gen-'+id)
+   mountMuse(el,()=>{throw Error('unexpected submission')},()=>{},()=>{})
+   const old=api
+   api=async(path,d)=>{
+     if(path!=='studio/muse-draft'||d.id!=='failedMovie')throw Error('wrong draft')
+     return {native:true,prompt:'new video',size:'16:9',duration:30,status:'failed',count:1,images:[]}
+   }
+   await document.querySelector('.museAgain').onclick()
+   api=old
+   if(location.hash!=='#movie'||el('platform').value!=='muse'||el('muse-duration').value!=='30'||el('muse-size').value!=='16:9'||el('muse-prompt').value!=='new video'||!el('muse-draft').textContent.includes('不可用'))throw Error('draft not loaded')
+   await new Promise(resolve=>window.addEventListener('hashchange',resolve,{once:true}))
+   location.hash='results'
+ })
+ await page.waitForSelector('.museAgain',{timeout:3000})
  const removed=await page.evaluate(async()=>{
    const checks=document.querySelectorAll('.pickMedia input')
    if(checks.length!==8)throw Error('incorrect selectable count')

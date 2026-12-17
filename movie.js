@@ -56,6 +56,7 @@ mountStudio("movie", `
           <div class="refStrip" id="gen-muse-preview"></div>
           <div class="form-hint">不选图片时使用文生视频。最多 4 张，合计 10 MB，第一张作为起始画面参考。</div>
         </div>
+        <p id="gen-muse-draft" hidden></p>
         <p id="gen-muse-status" role="status">正在读取 Muse 配置…</p>
         <button type="button" class="btn btn-primary" id="gen-muse-submit" disabled>使用 Muse 生成视频</button>
       </div>
