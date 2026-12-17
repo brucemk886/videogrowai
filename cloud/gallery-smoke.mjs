@@ -252,6 +252,7 @@ try{
      if(path==='studio/results-delete'){deleted.push(...d.items);return {count:d.items.length}}
      if(path!=='studio/results')throw Error(path)
      const jobs=[0,1,2,3,4].map(i=>({id:'vid'+i,status:'completed',kind:'movie',productName:'Cup',videoGroup:{id:'topic'+i,group:i+1,index:1,topic:'Demo'},created:1,urls:['data:video/mp4;base64,AAAA']}))
+     jobs.push({id:'failedMovie',kind:'movie',created:1,status:'failed',urls:[]},{id:'failedImage',kind:'image',created:1,status:'canvas:failed',urls:[]},{id:'running',kind:'movie',created:1,status:'processing',urls:[]})
      jobs.push({id:'photo',kind:'image',created:1,status:'completed',urls:['data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=']})
      return {page:1,pages:1,channels:[],total:jobs.length-deleted.length,jobs:jobs.filter(j=>!deleted.some(v=>v.id===j.id))}
    }
@@ -266,7 +267,10 @@ try{
  }
  const removed=await page.evaluate(async()=>{
    const checks=document.querySelectorAll('.pickMedia input')
-   checks[0].click();checks[5].click()
+   if(checks.length!==8)throw Error('incorrect selectable count')
+   checks[5].click()
+   if(!$('publishSelected').disabled||$('deleteSelected').hidden)throw Error('failed video selection')
+   checks[6].click();checks[0].click();checks[7].click()
    if(!$('publishSelected').disabled||$('deleteSelected').hidden)throw Error('mixed selection')
    window.confirm=()=>false
    await $('deleteSelected').onclick()
@@ -275,7 +279,7 @@ try{
    await $('deleteSelected').onclick()
    return [deleted,document.querySelectorAll('.mediaTile').length]
  })
- assert.deepEqual(removed,[[{id:'vid0',index:0},{id:'photo',index:0}],4])
+ assert.deepEqual(removed,[[{id:'failedMovie',index:-1},{id:'failedImage',index:-1},{id:'vid0',index:0},{id:'photo',index:0}],5])
  assert.deepEqual(errors,[])
  console.log('gallery UI passed, 20 images, 4 posts, 4 accounts, overrides, direct photo navigation, reorder, partial albums and 7 scheduled posts')
 }finally{await browser.close()}

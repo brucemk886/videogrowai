@@ -258,16 +258,19 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    if(path==='/studio/results-delete'){
      const items=d.items,kinds=['image','movie'].filter(k=>allowed(s,k))
      permit(kinds.length)
-     check(Array.isArray(items)&&items.length>0&&items.length<=300&&items.every(v=>typeof v?.id==='string'&&v.id.length>0&&v.id.length<=128&&Number.isInteger(v.index)&&v.index>=0),'请选择 1–300 个生成结果')
+     check(Array.isArray(items)&&items.length>0&&items.length<=300&&items.every(v=>typeof v?.id==='string'&&v.id.length>0&&v.id.length<=128&&Number.isInteger(v.index)&&v.index>=-1),'请选择 1–300 个生成结果')
      const keys=JSON.stringify(items.map(({id,index})=>[id,index]))
      await verify()
      // Hide only in this viewer's results. Keep stable source indices for scheduled posts.
      const rows=await db.prepare(`WITH requested AS (
        SELECT DISTINCT json_extract(value,'$[0]') id,json_extract(value,'$[1]') slot FROM json_each(?)
      ), eligible AS (
-       SELECT r.id,r.slot FROM requested r JOIN studio_jobs j ON j.id=r.id
-       WHERE (j.owner=? OR ?=1) AND j.kind IN (SELECT value FROM json_each(?))
-         AND j.status='completed' AND json_type(j.urls,'$['||r.slot||']')='text'
+       SELECT r.id,r.slot FROM requested r
+       LEFT JOIN studio_jobs j ON j.id=r.id
+       LEFT JOIN creative_queue q ON j.id IS NULL AND q.id=r.id AND q.kind='image' AND q.state='failed' AND json_extract(q.plan,'$.origin') IS NULL
+       WHERE (coalesce(j.owner,q.owner)=? OR ?=1) AND coalesce(j.kind,q.kind) IN (SELECT value FROM json_each(?))
+         AND CASE WHEN r.slot=-1 THEN (j.status='failed' AND json_array_length(j.urls)=0) OR q.id IS NOT NULL
+                  ELSE j.status='completed' AND json_type(j.urls,'$['||r.slot||']')='text' END
      )
      INSERT OR REPLACE INTO result_dismissals(viewer,job,slot)
      SELECT ?,id,slot FROM eligible WHERE (SELECT count(*) FROM eligible)=(SELECT count(*) FROM requested)

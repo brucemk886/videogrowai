@@ -39,7 +39,12 @@ if(can('results')){
    publishButton.textContent=!keys.length?'发布':image?'发布图文':keys.length>1?'批量发布视频':'发布视频'
    const album=chosen.values().next().value?.album
    const mixed=new Set([...chosen.values()].map(v=>v.album?'album':v.kind)).size>1
-   if(mixed){
+   const failures=[...chosen.values()].filter(v=>v.index===-1).length
+   const deleteOnly=mixed||failures>0
+   if(failures){
+     $('selectedCount').textContent='已选 '+keys.length+' 项 · 含 '+failures+' 项失败记录，仅支持删除'
+     publishButton.textContent='发布'
+   }else if(mixed){
      $('selectedCount').textContent='已选 '+keys.length+' 项 · 混选仅支持删除'
      publishButton.textContent='发布'
    }else if(album){
@@ -48,20 +53,21 @@ if(can('results')){
      publishButton.textContent=count>1?'批量发布图集':'发布图集'
    }
    for(const pick of box.querySelectorAll('.albumPick')){
-     const n=[...chosen.values()].filter(v=>v.album?.id===pick.dataset.album).length
+     const selected=[...chosen.values()].filter(v=>v.album?.id===pick.dataset.album)
+     const n=selected.filter(v=>v.index!==-1).length
      const available=Number(pick.dataset.size)
      pick.checked=available>0&&n===available
      pick.indeterminate=n>0&&!pick.checked
      pick.disabled=preparing||!available
      const publish=pick.closest('.resultAlbum').querySelector('.publishAlbum')
-     publish.disabled=preparing||!available
+     publish.disabled=preparing||!available||selected.length!==n
      publish.textContent=n?'发布已选 '+n+' 张':'发布图集'
    }
    remove.hidden=!keys.length
    remove.disabled=preparing
-   $('batchGallery').hidden=!can('publish')||mixed||!!album||!image||keys.length<2
+   $('batchGallery').hidden=!can('publish')||deleteOnly||!!album||!image||keys.length<2
    $('clearSelected').disabled=preparing||!keys.length
-   publishButton.disabled=mixed||preparing||!keys.length
+   publishButton.disabled=deleteOnly||preparing||!keys.length
    for(const check of box.querySelectorAll('.pickMedia input')){
      const order=keys.indexOf(check.value)
      check.checked=order!==-1
@@ -91,7 +97,7 @@ if(can('results')){
    if(preparing||!chosen.size||!can('publish'))return
    if(busy)return notice('请等待当前发布任务完成')
    const items=[...chosen.values()].filter(v=>onlyAlbum===undefined||v.album?.id===onlyAlbum)
-   if(!items.length)return
+   if(!items.length||items.some(v=>v.index===-1))return
    const album=items[0].album
    if(album){
      const groups=new Map()
@@ -243,21 +249,24 @@ if(can('results')){
        media.onerror=()=>{media.hidden=true;frame.append(node('small','预览暂不可用','assetError'))}
        media.src=url
        if(j.urls.length>1)frame.append(node('span',(i+1)+' / '+j.urls.length,'assetIndex'))
-       if(replacing(j,i))chosen.delete(j.id+':'+i)
-       else{
-         const key=j.id+':'+i,label=node('label','','pickMedia'),check=node('input')
-         check.type='checkbox';check.value=key
-         check.setAttribute('aria-label','选择'+title+(i+1))
-         const entry={videoGroup:j.videoGroup,binding:j.binding,album:j.album,id:j.id,index:i,kind:j.kind,url,prompt:j.prompt}
-         if(chosen.has(key))chosen.set(key,entry)
-         check.onchange=()=>{
-           if(check.checked){
-             chosen.set(key,entry)
-           }else chosen.delete(key)
-           selection()
-         }
-         label.append(check,node('span'));frame.append(label)
+     }
+     const failed=!j.urls.length&&['failed','canvas:failed'].includes(j.status)
+     if(!failed)chosen.delete(j.id+':-1')
+     if(replacing(j,i))chosen.delete(j.id+':'+i)
+     else if(url||failed){
+       const index=failed?-1:i
+       const key=j.id+':'+index,label=node('label','','pickMedia'),check=node('input')
+       check.type='checkbox';check.value=key
+       check.setAttribute('aria-label',failed?'选择生成失败的'+title:'选择'+title+(i+1))
+       const entry={videoGroup:j.videoGroup,binding:j.binding,album:j.album,id:j.id,index,kind:j.kind,url,prompt:j.prompt}
+       if(chosen.has(key))chosen.set(key,entry)
+       check.onchange=()=>{
+         if(check.checked){
+           chosen.set(key,entry)
+         }else chosen.delete(key)
+         selection()
        }
+       label.append(check,node('span'));frame.append(label)
      }
      const caption=node('div','','assetCaption'),prompt=node('button',j.prompt||title+'生成','assetPrompt')
      prompt.title='查看生成详情';prompt.onclick=()=>showInfo(j)
@@ -324,7 +333,7 @@ if(can('results')){
            if(pick.checked)choose()
            else{for(const v of ready)chosen.delete(v.id+':0');selection()}
          }
-         label.append(pick,' 全选本组');head.append(label)
+         label.append(pick,members.some(v=>['failed','canvas:failed'].includes(v.status))?' 全选可用图片':' 全选本组');head.append(label)
          const publish=node('button','发布图集','end primary publishAlbum')
          publish.hidden=!can('publish')
          publish.onclick=()=>{

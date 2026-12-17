@@ -361,7 +361,7 @@ test('result publication filters individual outputs before pagination, only on s
  const {publicationSources}=await import('./studio-service.mjs')
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
- const run=symphony(db,()=>{throw Error('unexpected network')})
+ const run=service(db,()=>{throw Error('unexpected network')})
  db.exec('CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT)')
  const user={id:'alice',role:'user',policy:{features:['image','movie','publish']}}
  const load=(data={})=>run('/studio/results',data,user,()=>{})
@@ -412,6 +412,16 @@ test('result publication filters individual outputs before pagination, only on s
  assert.deepEqual(await dismiss(sources),{count:2})
  assert.equal((await load({publication:'all'})).total,11)
  assert.equal((await run('/studio/results',{publication:'all'},{role:'admin',id:'root'},()=>{})).total,13)
+ db.exec("INSERT INTO studio_jobs(id,owner,kind,status,urls,created) VALUES('bad','alice','movie','failed','[]',40),('running','alice','movie','processing','[]',41)")
+ db.exec("INSERT INTO creative_queue(id,owner,kind,state,plan,created) VALUES('badPhoto','alice','image','failed','{}',42)")
+ const failures=[{id:'bad',index:-1},{id:'badPhoto',index:-1}]
+ await assert.rejects(dismiss(failures,{...user,id:'bob'}))
+ await assert.rejects(dismiss([...failures,{id:'running',index:-1}]))
+ assert.equal((await load()).total,14)
+ assert.deepEqual(await dismiss(failures),{count:2})
+ assert.equal((await load()).total,12)
+ assert.equal((await load({publication:'all'})).total,12)
+ assert.equal(db.prepare("SELECT state FROM creative_queue WHERE id='badPhoto'").get().state,'failed')
 })
 
 test('single image requests preserve references and full response without fallback',async()=>{
