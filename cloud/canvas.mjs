@@ -66,7 +66,7 @@ export async function dispatchImages(db,vault,options={}){
  const sql=q=>db.prepare(q)
  const rows=await sql(`SELECT candidate.* FROM studio_profiles candidate WHERE EXISTS(
    SELECT 1 FROM creative_queue q WHERE ${queued} AND EXISTS(${eligible} AND p.version=candidate.version))
-   ORDER BY (candidate.mode='seedance' AND candidate.enabled=1),candidate.rowid`).all()
+   ORDER BY CASE WHEN trim(candidate.name)='1' OR trim(candidate.name) GLOB '1[-_ ]*' THEN 0 ELSE 1 END,(candidate.mode='seedance' AND candidate.enabled=1),candidate.rowid`).all()
  if(!rows.length)return []
  const balances=await Promise.all(rows.map(async row=>{
    try{return await (options.connect??connect)(row,vault).credits()}catch{return 0}

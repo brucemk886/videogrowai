@@ -10,10 +10,10 @@ function fixture(t){
  for(const sql of [stationSchema,productSchema,...batchSchema])db.exec(sql)
  db.exec(`CREATE TABLE users(id TEXT,role TEXT,enabled INT,reset INT);
  CREATE TABLE permissions(owner TEXT,settings TEXT);
- CREATE TABLE studio_profiles(owner TEXT,accountId TEXT,version TEXT,web INT,mode TEXT,enabled INT);
+ CREATE TABLE studio_profiles(owner TEXT,accountId TEXT,version TEXT,web INT,mode TEXT,enabled INT,name TEXT);
  CREATE TABLE studio_jobs(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,version TEXT,remote TEXT,prompt TEXT,created INT,status TEXT,urls TEXT,vids TEXT);
  INSERT INTO users VALUES('admin','admin',1,0),('u','user',1,0),('v','user',1,0);
- INSERT INTO studio_profiles VALUES('admin','a','first',1,'agent',0),('admin','b','second',1,'seedance',1);`)
+ INSERT INTO studio_profiles VALUES('admin','a','first',1,'agent',0,'A'),('admin','b','second',1,'seedance',1,'B');`)
  const user={id:'u',role:'user',policy:{features:['image'],studioIds:['first','second']}}
  db.prepare('INSERT INTO permissions VALUES(?,?)').run('u',JSON.stringify(user.policy))
  const admin={id:'admin',role:'admin'}
@@ -76,7 +76,7 @@ test('multiple tabs claim once and unknown submissions stay blocked',async t=>{
 import {studioService} from './studio-service.mjs'
 test('production create and batch use the product main image, then appear in separate scoped results',async t=>{
  const {db,user,call}=fixture(t)
- db.exec("ALTER TABLE users ADD COLUMN name TEXT; ALTER TABLE studio_profiles ADD COLUMN name TEXT; ALTER TABLE studio_profiles ADD COLUMN ttoId TEXT; CREATE TABLE jobs(entry TEXT)")
+ db.exec("ALTER TABLE users ADD COLUMN name TEXT; ALTER TABLE studio_profiles ADD COLUMN ttoId TEXT; CREATE TABLE jobs(entry TEXT)")
  const photo='data:image/jpeg;base64,/9j/AA=='
  db.prepare("INSERT INTO products(id,edited,name,photo,thumb) VALUES('p',1,'test',?,'thumb')").run(JSON.stringify([{photo},{photo:'other'}]))
  const handle=studioService(db,()=>assert.fail('unexpected external request'),{})
@@ -196,7 +196,7 @@ test('cloud queue only submits once, switches at zero and stores result for subm
 
 function concurrentQueue(t){
  const f=fixture(t),{db,user}=f
- db.exec(runSchema+";ALTER TABLE studio_profiles ADD COLUMN profile TEXT;INSERT INTO studio_profiles VALUES('admin','c','third',1,'seedance',1,NULL)")
+ db.exec(runSchema+";ALTER TABLE studio_profiles ADD COLUMN profile TEXT;INSERT INTO studio_profiles VALUES('admin','c','third',1,'seedance',1,'C',NULL)")
  user.policy.studioIds.push('third')
  db.prepare('UPDATE permissions SET settings=?').run(JSON.stringify(user.policy))
  const sent=new Set(),ready=new Set(),credits={first:50,second:50,third:50}
@@ -258,7 +258,7 @@ test('shared account capacity includes other users and respects remaining balanc
 
 test('one planning call creates four ordered image jobs only after confirmation, paginated as one album',async t=>{
  const {db,user}=fixture(t)
- db.exec("ALTER TABLE users ADD COLUMN name TEXT; ALTER TABLE studio_profiles ADD COLUMN name TEXT; ALTER TABLE studio_profiles ADD COLUMN ttoId TEXT; CREATE TABLE jobs(entry TEXT)")
+ db.exec("ALTER TABLE users ADD COLUMN name TEXT; ALTER TABLE studio_profiles ADD COLUMN ttoId TEXT; CREATE TABLE jobs(entry TEXT)")
  db.prepare("INSERT INTO products(id,edited,name,photo,thumb) VALUES('p',1,'test',?,'thumb')").run(JSON.stringify([{photo:'data:image/jpeg;base64,/9j/AA=='}]))
  const roles=['封面','反转','验证','收尾']
  const album={englishPrompts:['One','Two','Three','Four'],theme:'早餐',visual:'白色厨房',title:'Breakfast',caption:'Morning',tags:'#home',prompts:['one','two','three','four']}
@@ -383,4 +383,12 @@ test('one image form submission queues the selected number of independent images
      assert.equal(plan.single,true)
    }
  }
+})
+
+test('cloud images prefer account 1 before account 2 regardless of insertion order',async t=>{
+ const {db,user,opts}=concurrentQueue(t)
+ db.exec("UPDATE studio_profiles SET mode='seedance',enabled=1,name=CASE version WHEN 'first' THEN '2-8000' WHEN 'second' THEN '1' ELSE '3' END")
+ await enqueueImage(db,{prompt:'test'},user)
+ const work=await dispatchImages(db,{},{...opts,launch:r=>r.version})
+ assert.deepEqual(work,['second'])
 })

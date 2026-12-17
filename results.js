@@ -273,7 +273,7 @@ if(can('results')){
      const footer=node('div','','assetFooter')
      const sourceName=j.videoSource||((j.nativeMuse||['muse','muse-hook'].includes(j.channel))?'Muse':'Seedance')
      if(!image){
-       const badge=node('span',sourceName,'videoSource '+(sourceName==='Muse'?'fromMuse':'fromSeedance'))
+       const badge=node('span',sourceName==='Seedance'&&j.seedanceNumber?'Seedance'+j.seedanceNumber:sourceName,'videoSource '+(sourceName==='Muse'?'fromMuse':'fromSeedance'))
        frame.append(badge)
      }
      footer.append(node('small',title+(published?' · 已发布':'')+' · '+clock.format(j.created)))

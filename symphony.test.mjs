@@ -345,6 +345,14 @@ test('automatic routing prioritizes image-only accounts, checks cost and submits
  credits.backup=0
  await assert.rejects(create('movie'),/额度不足/)
  assert.deepEqual(sent,['image','video','backup'])
+ db.exec("UPDATE studio_profiles SET name=CASE accountId WHEN 'video' THEN '1' WHEN 'backup' THEN '2-8000' ELSE 'other' END")
+ credits.video=credits.backup=100
+ await create('movie')
+ credits.backup=0
+ await create('movie')
+ assert.deepEqual(sent.slice(-2),['backup','video'])
+ const results=await run('/studio/results',{kind:'movie'},user,()=>{})
+ assert.deepEqual([...new Set(results.jobs.map(j=>j.seedanceNumber))].sort(),['1','2'])
 })
 
 test('upload ignores unrelated library entries and prefers exact content',async()=>{

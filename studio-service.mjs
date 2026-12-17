@@ -145,6 +145,13 @@ export async function publicationSources(db,s,d){
  return refs.map(({id,index})=>({id,index}))
 }
 
+// Numeric account aliases may carry a private suffix such as "2-8000".
+const accountNumber=name=>/^(?:seedance|账号)?\s*([1-9]\d?)(?:[-_ ].*)?$/i.exec(name?.trim())?.[1]
+function priority(a,kind){
+ const number=accountNumber(a.name)
+ if(kind==='movie')return number==='2'?0:1
+ return number==='1'?0:a.enabled&&a.mode==='seedance'?2:1
+}
 const publishedOutputs=`WITH excluded AS (
  SELECT job AS id,slot FROM result_dismissals WHERE viewer=?
  UNION ALL
@@ -171,7 +178,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    return JSON.stringify([...new Set([data,...(Array.isArray(rows)?rows:[]),...extractVideoAssets(data)]
      .map(v=>v?.vid||v?.videoId||v?.video_id||v?.Vid).filter(v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v)))].slice(0,8))
  }
- const publicJob=job=>({...(job.kind==='movie'?{videoSource:['muse','muse-hook'].includes(job.version)?'Muse':'Seedance'}:{}),...(job.videoGroup?{videoGroup:job.videoGroup}:{}),...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
+ const publicJob=job=>({...(job.seedanceNumber?{seedanceNumber:job.seedanceNumber}:{}),...(job.kind==='movie'?{videoSource:['muse','muse-hook'].includes(job.version)?'Muse':'Seedance'}:{}),...(job.videoGroup?{videoGroup:job.videoGroup}:{}),...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
  const pending=new Set()
  return async function handle(path,d,s,verify,batch){
    if(path==='/studio/reference-ideas')return expandReference(db,d,s,verify,request,kieKey)
@@ -354,6 +361,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
          ${filter}
        ) WHERE position BETWEEN ? AND ? ORDER BY position,json_extract(album,'$.index'),json_extract(videoGroup,'$.index')`).all(...params,(page-1)*12+1,page*12)
      for(const row of rows){
+       row.seedanceNumber=accountNumber(row.name)
        if(row.videoGroup)row.videoGroup=JSON.parse(row.videoGroup)
        if(row.album)row.album=JSON.parse(row.album)
        if(row.boundProduct&&row.boundSku)row.binding={id:row.boundProduct,sku:row.boundSku,name:row.productName,titles:JSON.parse(row.boundTitles||'[]')}
@@ -387,7 +395,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    const owner=s.id,accounts=[...await profiles(owner),...delegated]
    const auto=!!batch||s.role!=='admin'
    const pool=accounts.filter(a=>kind==='image'?a.web:a.enabled&&a.mode==='seedance'&&(a.web||a.ttoId))
-   if(kind==='image')pool.sort((a,b)=>Number(a.enabled&&a.mode==='seedance')-Number(b.enabled&&b.mode==='seedance'))
+   pool.sort((a,b)=>priority(a,kind)-priority(b,kind))
    const webPool=pool.filter(a=>a.web)
    const officialOnly=kind==='movie'&&pool.length>0&&pool.every(a=>a.ttoId)
    if(path.startsWith('/studio/canvas-')){
@@ -412,6 +420,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      const rows=await db.prepare('SELECT * FROM studio_jobs WHERE owner=? AND kind=? ORDER BY created DESC LIMIT 50').all(owner,kind)
      if(auto)return {hookReady:!!env.MUSE_MEDIA,museReady:muse.available(s),connected:!!pool.length,accounts:[],automatic:pool.length?{web:!!webPool.length,officialOnly}:null,
        jobs:rows.map(row=>({...publicJob(row),active:row.version==='muse-hook'?true:row.version==='muse'?muse.available(s):accounts.some(a=>a.version===row.version)}))}
+     accounts.sort((a,b)=>priority(a,kind)-priority(b,kind))
      return {hookReady:!!env.MUSE_MEDIA,museReady:muse.available(s),connected:!!accounts.length,accounts:accounts.map(({version,...item})=>item),jobs:rows.map(row=>{
        if(row.version==='muse-hook')return {...publicJob(row),active:true,museAccount:JSON.parse(row.remote).account,name:JSON.parse(row.remote).account||'Muse 原生',accountId:'Hooks'}
        if(row.version==='muse')return {...publicJob(row),active:muse.available(s),name:'Muse',accountId:'muse'}

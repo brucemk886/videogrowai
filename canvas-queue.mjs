@@ -98,7 +98,7 @@ const eligible=`SELECT p.version FROM canvas_stations h JOIN studio_profiles p O
  WHERE h.seen>? AND h.balance>0 AND p.web=1 AND a.role='admin' AND a.enabled=1 AND a.reset=0 AND u.enabled=1 AND u.reset=0
  AND ((u.role='admin' AND p.owner=u.id) OR (u.role!='admin' AND EXISTS(SELECT 1 FROM json_each(r.settings,'$.features') WHERE value='image')
  AND EXISTS(SELECT 1 FROM json_each(r.settings,'$.studioIds') WHERE value=p.version)))
- ORDER BY (p.mode='seedance' AND p.enabled=1),p.rowid LIMIT 1`
+ ORDER BY CASE WHEN trim(p.name)='1' OR trim(p.name) GLOB '1[-_ ]*' THEN 0 ELSE 1 END,(p.mode='seedance' AND p.enabled=1),p.rowid LIMIT 1`
 const owns="id=? AND kind='image' AND json_extract(plan,'$.station')=? AND json_extract(plan,'$.claim')=?"
 export async function station(db,path,d,user,verify,balance,request){
  permit(user.role==='admin'&&!user.reset)

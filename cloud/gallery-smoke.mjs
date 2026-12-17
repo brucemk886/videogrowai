@@ -251,7 +251,7 @@ try{
    api=async(path,d)=>{
      if(path==='studio/results-delete'){deleted.push(...d.items);return {count:d.items.length}}
      if(path!=='studio/results')throw Error(path)
-     const jobs=[0,1,2,3,4].map(i=>({id:'vid'+i,status:'completed',kind:'movie',productName:'Cup',videoGroup:{id:'topic'+i,group:i+1,index:1,topic:'Demo'},created:1,urls:['data:video/mp4;base64,AAAA']}))
+     const jobs=[0,1,2,3,4].map(i=>({id:'vid'+i,seedanceNumber:String(i%2+1),status:'completed',kind:'movie',productName:'Cup',videoGroup:{id:'topic'+i,group:i+1,index:1,topic:'Demo'},created:1,urls:['data:video/mp4;base64,AAAA']}))
      jobs.push({id:'failedMovie',videoSource:'Muse',kind:'movie',created:1,status:'failed',urls:[]},{id:'failedImage',kind:'image',created:1,status:'canvas:failed',urls:[]},{id:'running',kind:'movie',created:1,status:'processing',urls:[]})
      jobs.push({id:'photo',kind:'image',created:1,status:'completed',urls:['data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=']})
      return {page:1,pages:1,channels:[],total:jobs.length-deleted.length,jobs:jobs.filter(j=>!deleted.some(v=>v.id===j.id))}
@@ -266,6 +266,7 @@ try{
    assert.ok(positions[4]>positions[0])
  }
  assert.equal(await page.$$eval('.fromSeedance',nodes=>nodes.length),6)
+ assert.deepEqual(await page.$$eval('.fromSeedance',nodes=>nodes.slice(0,2).map(n=>n.textContent)),['Seedance1','Seedance2'])
  assert.equal(await page.$$eval('.fromMuse',nodes=>nodes.length),1)
  const studio=readFileSync('studio.js','utf8')
  await page.addScriptTag({content:studio.slice(studio.indexOf('function referenceUploader('),studio.indexOf('function mountStudio('))})
