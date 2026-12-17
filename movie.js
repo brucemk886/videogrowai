@@ -46,7 +46,7 @@ mountStudio("movie", `
           <label class="form-group">生成数量<select class="form-select" id="gen-muse-count"><option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option><option value="4">4 条</option></select></label>
           <label class="form-group">画面比例<select class="form-select" id="gen-muse-size"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
           <label class="form-group">期望时长<select class="form-select" id="gen-muse-duration">
-            ${[5,6,7,8,9,10].map(seconds=>`<option value="${seconds}">${seconds} 秒</option>`).join('')}
+            ${Array.from({length:26},(_,i)=>i+5).map(seconds=>`<option value="${seconds}">${seconds} 秒</option>`).join('')}
           </select></label>
         </div>
         <label class="form-group">提示词<textarea class="form-textarea" id="gen-muse-prompt" maxlength="3000" placeholder="描述主体、动作、镜头和场景"></textarea></label>

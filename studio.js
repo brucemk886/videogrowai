@@ -271,7 +271,7 @@ function mountMuse(el,call,reload,removeResult){
    if(!ready||sending)return
    const prompt=el('muse-prompt').value.trim(),size=el('muse-size').value,duration=Number(el('muse-duration').value)
    if(!prompt)return status.textContent='请填写视频提示词'
-   if(!Number.isInteger(duration)||duration<5||duration>10)return status.textContent='请选择 5 至 10 秒的时长'
+   if(!Number.isInteger(duration)||duration<5||duration>30)return status.textContent='请选择 5 至 30 秒的时长'
    const count=Number(el('muse-count').value)
    if(![1,2,3,4].includes(count))return
    if(!confirm('生成 '+count+' 条视频，每条独立使用额度。向 Muse 提交 '+(selected.length?selected.length+' 张参考图和':'')+'提示词？将使用 Muse 账号额度。'))return
