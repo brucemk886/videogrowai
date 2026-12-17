@@ -43,6 +43,7 @@ mountStudio("movie", `
           </div>
         </div>
         <div class="form-row">
+          <label class="form-group">生成数量<select class="form-select" id="gen-muse-count"><option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option><option value="4">4 条</option></select></label>
           <label class="form-group">画面比例<select class="form-select" id="gen-muse-size"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
           <label class="form-group">期望时长<select class="form-select" id="gen-muse-duration">
             ${[5,6,7,8,9,10].map(seconds=>`<option value="${seconds}">${seconds} 秒</option>`).join('')}
@@ -113,8 +114,8 @@ mountStudio("movie", `
           </div>
           <div class="form-group">
             <label class="form-label">生成数量</label>
-            <input type="number" class="form-input" id="gen-count" value="1" min="1" max="1" readonly>
-            <div class="form-hint" id="gen-count-hint">Seedance 单次生成 1 条</div>
+            <select class="form-select" id="gen-count"><option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option><option value="4">4 条</option></select>
+            <div class="form-hint" id="gen-count-hint">每条视频独立提交和计费</div>
           </div>
         </div>
 

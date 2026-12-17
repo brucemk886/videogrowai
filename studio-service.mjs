@@ -167,7 +167,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    return JSON.stringify([...new Set([data,...(Array.isArray(rows)?rows:[]),...extractVideoAssets(data)]
      .map(v=>v?.vid||v?.videoId||v?.video_id||v?.Vid).filter(v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v)))].slice(0,8))
  }
- const publicJob=job=>({...(job.videoGroup?{videoGroup:job.videoGroup}:{}),...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device,museAccount:JSON.parse(job.remote).account}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
+ const publicJob=job=>({...(job.videoGroup?{videoGroup:job.videoGroup}:{}),...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
  const pending=new Set()
  return async function handle(path,d,s,verify,batch){
    if(path==='/studio/reference-ideas')return expandReference(db,d,s,verify,request,kieKey)
@@ -284,7 +284,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
        for(const r of reruns)if(r.sourceId===row.id)row.reruns[r.idx]??=r
      }
      const canvasPending=rows.some(row=>Object.values(row.reruns).some(r=>['queued','preparing','sending','uncertain'].includes(r.state)))||rows.some(row=>['canvas:queued','canvas:preparing','canvas:sending','canvas:uncertain'].includes(row.status))
-     if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:row.channel==='muse'?muse.available(s):!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
+     if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:row.channel==='muse-hook'?true:row.channel==='muse'?muse.available(s):!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
      for(const row of [...channels,...rows]){
        if(row.channel==='muse-hook'){row.name='Muse 原生';row.accountId='Hooks'}
        if(row.channel==='muse'){row.name='Muse';row.accountId='muse'}
@@ -327,10 +327,10 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    const id=d.accountId??(accounts.length===1?accounts[0].accountId:'default')
    if(path==='/studio/list'){
      const rows=await db.prepare('SELECT * FROM studio_jobs WHERE owner=? AND kind=? ORDER BY created DESC LIMIT 50').all(owner,kind)
-     if(auto)return {museReady:muse.available(s),connected:!!pool.length,accounts:[],automatic:pool.length?{web:!!webPool.length,officialOnly}:null,
-       jobs:rows.map(row=>({...publicJob(row),active:row.version==='muse'?muse.available(s):accounts.some(a=>a.version===row.version)}))}
+     if(auto)return {hookReady:!!env.MUSE_MEDIA,museReady:muse.available(s),connected:!!pool.length,accounts:[],automatic:pool.length?{web:!!webPool.length,officialOnly}:null,
+       jobs:rows.map(row=>({...publicJob(row),active:row.version==='muse-hook'?true:row.version==='muse'?muse.available(s):accounts.some(a=>a.version===row.version)}))}
      return {hookReady:!!env.MUSE_MEDIA,museReady:muse.available(s),connected:!!accounts.length,accounts:accounts.map(({version,...item})=>item),jobs:rows.map(row=>{
-       if(row.version==='muse-hook')return {...publicJob(row),active:true,name:JSON.parse(row.remote).account||'Muse 原生',accountId:'Hooks'}
+       if(row.version==='muse-hook')return {...publicJob(row),active:true,museAccount:JSON.parse(row.remote).account,name:JSON.parse(row.remote).account||'Muse 原生',accountId:'Hooks'}
        if(row.version==='muse')return {...publicJob(row),active:muse.available(s),name:'Muse',accountId:'muse'}
        const match=accounts.find(a=>a.version===row.version)
        return {...publicJob(row),active:!!match,accountId:match?.accountId,name:match?.name}

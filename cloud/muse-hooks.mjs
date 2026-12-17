@@ -2,30 +2,33 @@ import {randomUUID,randomBytes} from 'node:crypto'
 import {Buffer} from 'node:buffer'
 import {sha} from './crypto.mjs'
 import {products} from '../products.mjs'
-import {museInput} from '../muse.mjs'
+import {allowed} from '../permissions.mjs'
+import {museInput,musePoolOwner} from '../muse.mjs'
 import {check} from './auth.mjs'
 
 const origin='https://videogrowai.com'
 const pending="version='muse-hook' AND status='processing'"
 const token=()=>randomBytes(32).toString('hex')
-const busy=`SELECT id FROM studio_jobs WHERE owner=d.owner AND ${pending} AND json_extract(remote,'$.device')=d.device`
+const pool="coalesce(json_extract(remote,'$.pool'),owner)"
+const busy=`SELECT id FROM studio_jobs WHERE ${pending} AND ${pool}=d.owner AND json_extract(remote,'$.device')=d.device`
 // Match queue position to idle device position. Re-evaluate inside the atomic claim.
 const assigned=`WITH waiting AS (
  SELECT id,created,row_number() OVER(ORDER BY created,rowid) AS n FROM studio_jobs
- WHERE owner=? AND ${pending} AND json_extract(remote,'$.device') IS NULL
+ WHERE ${pending} AND ${pool}=? AND json_extract(remote,'$.device') IS NULL
 ), free AS (
  SELECT device,row_number() OVER(ORDER BY turn,rowid) AS n FROM muse_pool d
  WHERE d.owner=? AND enabled=1 AND digest IS NOT NULL AND seen>0 AND poll>=?
  AND NOT EXISTS(${busy})
 )
-SELECT waiting.id FROM free JOIN waiting ON waiting.n=free.n OR (waiting.n=1 AND waiting.created<? AND NOT EXISTS(SELECT 1 FROM studio_jobs WHERE owner=? AND version='muse-hook' AND json_extract(remote,'$.started')>=?))
+SELECT waiting.id FROM free JOIN waiting ON waiting.n=free.n OR (waiting.n=1 AND waiting.created<? AND NOT EXISTS(SELECT 1 FROM studio_jobs WHERE version='muse-hook' AND ${pool}=? AND json_extract(remote,'$.started')>=?))
 WHERE free.device=? ORDER BY waiting.n LIMIT 1`
 function position(owner,device){
  const now=Date.now()
  return [owner,owner,now-60000,now-120000,owner,now-120000,device]
 }
 export async function manageMuse(db,bucket,d,s,verify,batch){
- check(s.role==='admin'&&!s.reset&&bucket,'仅管理员可使用 Muse 设备',403)
+ const admin=s.role==='admin'
+ check(bucket&&!s.reset&&(admin||(['info','create'].includes(d.action)&&allowed(s,'movie'))),'仅管理员可管理 Muse 设备，生成需视频权限',403)
  const owner=s.id
  await verify()
  if(d.action==='bind'){
@@ -55,18 +58,27 @@ export async function manageMuse(db,bucket,d,s,verify,batch){
    await clearRefs(bucket,JSON.parse(job.remote))
    return {ok:true}
  }
+ const poolOwner=await musePoolOwner(db,s)
  if(d.action==='info'){
+   if(!admin){
+     if(!poolOwner)return {available:0,idle:0,queued:0}
+     const stats=await db.first(`SELECT count(*) available,count(CASE WHEN poll>=? AND NOT EXISTS(${busy}) THEN 1 END) idle
+       FROM muse_pool d WHERE d.owner=? AND enabled=1 AND digest IS NOT NULL AND seen>0`,Date.now()-60000,poolOwner)
+     const {queued}=await db.first(`SELECT count(*) queued FROM studio_jobs WHERE owner=? AND ${pending} AND json_extract(remote,'$.device') IS NULL`,owner)
+     return {...stats,queued}
+   }
    const devices=await db.all(`SELECT device,name,seen,poll,enabled,(${busy}) AS currentJob FROM muse_pool d WHERE owner=? AND digest IS NOT NULL ORDER BY rowid`,owner)
-   const {queued}=await db.first("SELECT count(*) queued FROM studio_jobs WHERE owner=? AND "+pending+" AND json_extract(remote,'$.device') IS NULL",owner)
+   const {queued}=await db.first(`SELECT count(*) queued FROM studio_jobs WHERE ${pending} AND ${pool}=? AND json_extract(remote,'$.device') IS NULL`,owner)
    return {devices,queued,now:Date.now()}
  }
- check(d.action==='create'&&await db.first("SELECT 1 FROM muse_pool WHERE owner=? AND enabled=1 AND seen>0 AND digest IS NOT NULL",owner),'请先验证并启用 Muse 账号')
+ check(d.action==='create'&&poolOwner,'请先验证并启用 Muse 账号')
  const {size,duration,prompt,images}=museInput(d)
- const id=batch?.id||randomUUID(),meta={size,duration,ref:token(),media:token(),count:images.length}
+ const id=batch?.id||randomUUID(),meta={pool:poolOwner,size,duration,ref:token(),media:token(),count:images.length}
  for(const [i,v] of images.entries()){
    const [prefix,data]=v.split(',')
    await bucket.put('refs/'+meta.ref+'/'+i,Buffer.from(data,'base64'),{httpMetadata:{contentType:prefix.slice(5,-7)}})
  }
+ if(!admin)await verify()
  if(batch){
    const added=await db.first("INSERT INTO studio_jobs SELECT id,owner,'movie','muse-hook',?,?,created,'processing','[]','[]' FROM creative_queue WHERE id=? AND owner=? AND state='preparing' AND touched=? RETURNING id",JSON.stringify(meta),prompt,id,owner,batch.touched)
    if(!added){await clearRefs(bucket,meta);throw Error('队列已更新')}
@@ -79,9 +91,13 @@ export async function dispatchMuse(db,bucket){
    SELECT id FROM creative_queue WHERE kind='movie' AND state='queued' AND json_extract(plan,'$.variant')='muse'
    ORDER BY created,rowid LIMIT 6) RETURNING *`,Date.now())
  for(const row of rows){
-   const user={role:'admin',id:row.owner},plan=JSON.parse(row.plan)
+   const plan=JSON.parse(row.plan)
    try{
-     const verify=async()=>check(await db.first("SELECT 1 FROM users WHERE id=? AND enabled=1 AND reset=0 AND role='admin'",user.id),'账号不可用')
+     const lookup="SELECT u.id,u.role,p.settings FROM users u LEFT JOIN permissions p ON u.id=p.owner WHERE u.id=? AND u.enabled=1 AND u.reset=0"
+     const user=await db.first(lookup,row.owner)
+     check(user,'账号不可用')
+     user.policy=JSON.parse(user.settings||'{"features":[]}')
+     const verify=async()=>check(allowed(user,'movie')&&await db.first(lookup+' AND u.role=? AND p.settings IS ?',user.id,user.role,user.settings??null),'账号不可用或视频权限已变化')
      await verify()
      const {photos}=await products(db,'/studio/product-photo',{id:row.product,edited:plan.edited,all:true},user)
      const images=plan.refs.map(i=>photos[i]?.photo)
@@ -134,7 +150,7 @@ export async function museRoute(req,db,bucket,send){
  }
  const id=url.searchParams.get('id')
  check(id&&/^[0-9a-f-]{36}$/.test(id),'无效任务')
- const job=await db.first("SELECT status,remote FROM studio_jobs WHERE owner=? AND id=? AND version='muse-hook' AND json_extract(remote,'$.device')=?",owner,id,device)
+ const job=await db.first(`SELECT status,remote FROM studio_jobs WHERE version='muse-hook' AND ${pool}=? AND id=? AND json_extract(remote,'$.device')=?`,owner,id,device)
  check(job,'任务不存在',404)
  const meta=JSON.parse(job.remote),file=meta.media+'.mp4',object='videos/'+file
  if(method==='GET'&&path==='task')return send({status:job.status,uploaded:!!await bucket.head(object)})

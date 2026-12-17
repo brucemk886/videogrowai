@@ -1,3 +1,4 @@
+import {musePoolOwner} from './muse.mjs'
 import {topicLibrary,topicSchema} from './album-topics.mjs'
 import {randomUUID} from 'node:crypto'
 import {refreshReferences} from './canvas-queue.mjs'
@@ -111,9 +112,9 @@ export async function batches(db,path,d,s,recheckImage,allowMuse=false){
  check(kind==='movie'||variant!=='muse','模型无效')
  const native=kind==='movie'&&variant==='muse'
  if(native){
-   permit(s.role==='admin'&&allowMuse)
+   permit(allowMuse)
    check(Number.isInteger(duration)&&duration>=5&&duration<=10&&['9:16','16:9','1:1'].includes(d.size),'请选择 Muse 时长和比例')
-   check(await stmt("SELECT 1 FROM muse_pool WHERE owner=? AND enabled=1 AND seen>0 AND digest IS NOT NULL").get(s.id),'请先在视频生成页绑定并验证 Muse 账号')
+   check(await musePoolOwner(db,s),'请先在视频生成页绑定并验证 Muse 账号')
  }else if(kind==='movie')check(['mini','fast','standard'].includes(variant)&&Number.isInteger(duration)&&duration>=4&&duration<=15,'模型或时长无效')
  const expanded=d.rows.flatMap((row,group)=>{
    if(!row.album)return [row]

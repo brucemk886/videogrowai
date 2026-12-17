@@ -455,18 +455,20 @@ if(can('topics'))(function(){
    q('.refCount').textContent=photoCount?'视频参考图 · 已选 '+refs.length+' / '+refLimit()+' 张':''
  }
  async function readPool(){
-   if(!isAdmin||!kinds.includes('movie'))return
+   if(!kinds.includes('movie'))return
    try{
      const data=await api('studio/muse-hook',{action:'info'})
-     const enabled=data.devices.filter(d=>d.enabled&&d.seen)
+     const enabled=data.devices?.filter(d=>d.enabled&&d.seen)
+     const available=enabled?.length??data.available
      const select=field('provider')
      if(!poolInfo){
        select.add(new Option('Muse · 自动轮询','muse'),0)
-       if(enabled.length&&!select.dataset.touched)select.value='muse'
+       if(available&&!select.dataset.touched)select.value='muse'
        poolInfo=data
        summary()
      }
-     q('.moviePool').textContent=enabled.length?enabled.length+' 个已认证 · '+enabled.filter(d=>!d.currentJob&&data.now-d.poll<=60000).length+' 个空闲 · '+data.queued+' 条排队':'请先在视频生成页绑定 Muse 账号'
+     const idle=enabled?.filter(d=>!d.currentJob&&data.now-d.poll<=60000).length??data.idle
+     q('.moviePool').textContent=available?available+' 个已认证 · '+idle+' 个空闲 · '+(isAdmin?'':'我的任务 ')+data.queued+' 条排队':isAdmin?'请先在视频生成页绑定 Muse 账号':'暂无可用 Muse 账号，请联系管理员'
    }catch{q('.moviePool').textContent='暂时无法读取账号状态'}
  }
  field('provider').onchange=()=>{field('provider').dataset.touched='1';summary()}

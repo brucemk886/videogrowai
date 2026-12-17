@@ -3,6 +3,13 @@ import {permit,allowed} from './permissions.mjs'
 
 function check(ok,msg){if(!ok)throw Error(msg)}
 const validId=id=>typeof id==='string'&&/^[\w-]{1,160}$/.test(id)
+// Keep the submitter as job owner. Only the dispatch pool belongs to an administrator.
+export async function musePoolOwner(db,user){
+ const row=await db.prepare(`SELECT d.owner FROM muse_pool d JOIN users u ON u.id=d.owner
+   WHERE u.role='admin' AND u.enabled=1 AND u.reset=0 AND d.enabled=1 AND d.seen>0 AND d.digest IS NOT NULL
+   AND (?=0 OR d.owner=?) ORDER BY d.poll DESC,d.rowid LIMIT 1`).get(Number(user.role==='admin'),user.id)
+ return row?.owner
+}
 export function museInput(d){
  const {size,duration,images=[]}=d,prompt=typeof d.prompt==='string'?d.prompt.trim():''
  check(prompt&&prompt.length<=3000,'请填写 1–3000 字提示词')

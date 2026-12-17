@@ -141,7 +141,8 @@ function referenceUploader(prefix){
 function mountMuse(el,call,reload){
  const platform=el('platform'),card=el('muse'),files=el('muse-files'),button=el('muse-submit'),status=el('muse-status')
  let selected=[],ready=false,sending=false,proxy=false,device
- const native=()=>!el('hook').hidden&&el('channel').value==='native'
+ let shared=false
+ const native=()=>shared||!el('hook').hidden&&el('channel').value==='native'
  const manage=(action,data={})=>call('muse-hook',{action,...data})
  const clear=()=>{el('secret').value='';el('secret-box').hidden=true}
  let devices=[],revision=0,changing=false
@@ -183,6 +184,13 @@ function mountMuse(el,call,reload){
    try{
      const data=await manage('info')
      if(seq!==revision)return
+     if(shared){
+       const before=ready
+       ready=data.available>0
+       button.disabled=!ready||sending
+       if(!ready||!before)status.textContent=ready?'使用共享 Muse 账号池自动分配，每条独立生成。':'暂无可用 Muse 账号，请联系管理员。'
+       return
+     }
      devices=data.devices
      if(device){
        device=devices.find(d=>d.device===device.device)
@@ -259,8 +267,11 @@ function mountMuse(el,call,reload){
    const prompt=el('muse-prompt').value.trim(),size=el('muse-size').value,duration=Number(el('muse-duration').value)
    if(!prompt)return status.textContent='请填写视频提示词'
    if(!Number.isInteger(duration)||duration<5||duration>10)return status.textContent='请选择 5 至 10 秒的时长'
-   if(!confirm('向 Muse 提交 '+(selected.length?selected.length+' 张参考图和':'')+'提示词？将使用 Muse 账号额度。'))return
-   sending=files.disabled=button.disabled=platform.disabled=el('channel').disabled=true
+   const count=Number(el('muse-count').value)
+   if(![1,2,3,4].includes(count))return
+   if(!confirm('生成 '+count+' 条视频，每条独立使用额度。向 Muse 提交 '+(selected.length?selected.length+' 张参考图和':'')+'提示词？将使用 Muse 账号额度。'))return
+   let sent=0
+   sending=el('muse-count').disabled=files.disabled=button.disabled=platform.disabled=el('channel').disabled=true
    status.textContent='正在提交到 Muse…'
    try{
      const images=await Promise.all(selected.map(file=>new Promise((resolve,reject)=>{
@@ -269,16 +280,23 @@ function mountMuse(el,call,reload){
        reader.onerror=()=>reject(Error('读取图片失败'))
        reader.readAsDataURL(file)
      })))
-     if(native())await manage('create',{prompt,size,duration,images})
-     else await call('muse-create',{prompt,size,duration,images})
-     status.textContent='已提交，生成进度将在下方和「生成结果」中更新。'
+     for(;sent<count;sent++){
+       status.textContent='正在提交第 '+(sent+1)+' / '+count+' 条视频…'
+       if(native())await manage('create',{prompt,size,duration,images})
+       else await call('muse-create',{prompt,size,duration,images})
+     }
+     status.textContent='已提交 '+sent+' 条视频，生成进度将在下方和「生成结果」中更新。'
      await reload().catch(()=>{status.textContent='已提交，请在生成结果中刷新查看。'})
-   }catch(e){status.textContent=e.message+'。请先核对任务记录再重试。'}
-   finally{sending=files.disabled=platform.disabled=el('channel').disabled=false;button.disabled=!ready}
+   }catch(e){status.textContent='已确认提交 '+sent+' / '+count+' 条。'+e.message+'。已停止后续提交，请先核对任务记录再重试。'}
+   finally{sending=el('muse-count').disabled=files.disabled=platform.disabled=el('channel').disabled=false;button.disabled=!ready}
  }
  return {
    ready(value,hooks){
      proxy=!!value
+     if(!isAdmin&&hooks){
+       if(!shared){shared=true;inspect()}
+       return
+     }
      if(isAdmin&&hooks){
        if(el('hook').hidden){el('hook').hidden=false;inspect()}
        return
@@ -336,7 +354,9 @@ function mountStudio(kind,html){
  const quantity=imageMode?el('count'):null
  const imageCount=()=>quantity?Number(quantity.value):undefined
  if(quantity)quantity.onchange=update
- const estimate=()=>imageMode?imageCount():Number(model.selectedOptions[0].dataset.rate)*Number(duration.value)
+ const videoCount=()=>imageMode?1:Number(el('count').value)
+ if(!imageMode)el('count').onchange=update
+ const estimate=()=>imageMode?imageCount():Number(model.selectedOptions[0].dataset.rate)*Number(duration.value)*videoCount()
  const format=n=>n.toLocaleString('zh-CN')
  const unsupported=()=>officialMode()&&type()!=='R2V'&&model.value!=='standard'
  function pricing(){
@@ -350,7 +370,7 @@ function mountStudio(kind,html){
    q('.left').classList.toggle('low',known&&remaining<0)
    refreshBalance.disabled=loadingCredits||!selected()||submitting
    el('account-credits').textContent=selected()?(officialMode()?'官方 API · 奖励积分':'网页账号')+' · 可用积分 '+text:noAccount
-   let note=imageMode?'共享画布 · 每张预计 1 积分，按授权和余额自动分配账号':model.selectedOptions[0].textContent+' × '+duration.value+' 秒'
+   let note=imageMode?'共享画布 · 每张预计 1 积分，按授权和余额自动分配账号':model.selectedOptions[0].textContent+' × '+duration.value+' 秒 × '+videoCount()+' 条'
    if(unsupported())note='官方 API 使用奖励积分时，Fast 和 Mini 请选择「关联视频/素材」，或改用标准版。'
    else if(!imageMode&&!officialMode()&&model.value==='mini'&&type()==='I2V')note+=' · Mini 将图片用作参考素材，不固定首尾帧'
    q('.billingNote').textContent=note+' · 以平台实际扣费为准'
@@ -391,7 +411,7 @@ function mountStudio(kind,html){
      lines.nextElementSibling.textContent=officialMode()?'官方 API 支持最多 3 条可访问的 HTTPS 视频链接。':'最多 3 个视频 VID。'
      method.disabled=uploading||submitting||!!queue.length
    }
-   if(model)model.disabled=duration.disabled=uploading||submitting
+   if(model)el('count').disabled=model.disabled=duration.disabled=uploading||submitting
    if(!isAdmin&&!a&&round>0)q('.notice').textContent=noAccount
    credits();pricing()
    el('reference-count').textContent='已选 '+(images().length+queue.length+productCount)+'/'+max()+' 张'+(productCount?'（含产品图 '+productCount+' 张）':'')
@@ -402,7 +422,7 @@ function mountStudio(kind,html){
    submit.disabled=unsupported()||!a||submitting||uploading||!!(max()&&queue.length)||(!imageMode&&!enabled)
 
    if(quantity)quantity.disabled=submitting
-   submit.textContent=submitting?'正在提交…':imageMode?'生成 '+imageCount()+' 张图片':buttonText
+   submit.textContent=submitting?'正在提交…':imageMode?'生成 '+imageCount()+' 张图片':videoCount()>1?'生成 '+videoCount()+' 条视频':buttonText
    picker.disabled=uploading||submitting||!accounts.length
    for(const b of panel.querySelectorAll('button.btn-sm:not(.sync)'))b.disabled=!a||uploading||submitting||!!queue.length||(!a.web&&!b.closest('#gen-reference-videos-group'))
  }
@@ -766,23 +786,32 @@ function mountStudio(kind,html){
    if(officialMode()&&videos.some(v=>!v.startsWith('https://')))return message('请填写 HTTPS 视频链接')
    if(unsupported()||submitting)return
    if(!imageMode&&loadingCredits)return message('正在查询余额，请稍后提交')
+   const count=videoCount()
+   if(![1,2,3,4].includes(count))return
+   if(!isAdmin&&count>1&&!confirm('确认生成 '+count+' 条视频？每条独立提交和计费。'))return
+   let sent=0
    const cost=estimate()
    const modelName=imageMode?'Nano Banana':model.selectedOptions[0].textContent.split(' · ')[0]+' · '+duration.value+' 秒'
    const summary=balance===null?'余额暂时未知':'当前余额 '+format(balance)+' 积分'+(balance<cost?'，预计积分不足':'')
-   if(isAdmin&&!confirm([picker.value+' · '+modelName,summary,imageMode?'生成 '+imageCount()+' 张竖图，预计 '+cost+' 积分。确认提交？':'预计消耗 '+cost+' 积分，确认提交'+(officialMode()?'官方 API':'至 TikTok Symphony')+'？'].join('\n')))return
+   if(isAdmin&&!confirm([picker.value+' · '+modelName,summary,imageMode?'生成 '+imageCount()+' 张竖图，预计 '+cost+' 积分。确认提交？':'生成 '+count+' 条视频，预计消耗 '+cost+' 积分，确认提交'+(officialMode()?'官方 API':'至 TikTok Symphony')+'？'].join('\n')))return
    submitting=true
    try{
      update()
      message('正在提交…')
-     const result=await call('create',{imageCount:imageCount(),variant:model?.value,official:officialMode(),prompt,type:typeName,productRefs,images:pictures,videos,duration:Number(el('duration')?.value)})
+     const payload={imageCount:imageCount(),variant:model?.value,official:officialMode(),prompt,type:typeName,productRefs,images:pictures,videos,duration:Number(el('duration')?.value)}
+     let result
+     for(;sent<count;sent++){
+       if(count>1)message('正在提交第 '+(sent+1)+' / '+count+' 条视频…')
+       result=await call('create',payload)
+     }
      if(imageMode&&result.queued)window.dispatchEvent(new Event('image-submitted'))
      if(imageMode)return message(result.queued?'已提交 '+imageCount()+' 张图片，可在「生成结果」查看每张进度。':'请在「生成结果」核对任务')
      credits(true)
-     message(el('wait').checked?'任务已提交，当前页面每 15 秒更新一次进度':'任务已提交，可手动刷新结果')
+     message('已提交 '+sent+' 条视频，'+(el('wait').checked?'当前页面每 15 秒更新一次进度':'可手动刷新结果'))
      await list()
    }catch(e){
      const uncertain=['TimeoutError','AbortError','SyntaxError','TypeError'].includes(e.name)
-     message(uncertain?'未收到提交确认，请先查看「生成结果」和平台记录，避免重复扣费。':e.message+'。请先核对创作平台记录再重试。')
+     message((count>1?'已确认提交 '+sent+' / '+count+' 条。':'')+(uncertain?'未收到提交确认，请先查看「生成结果」和平台记录，避免重复扣费。':e.message+'。请先核对创作平台记录再重试。'))
    }finally{submitting=false;update()}
  }
  const load=e=>{creditKey='';return list(e?.detail).then(()=>{if(!imageMode&&!root.hidden&&el('wait').checked)return sync(false)}).catch(e=>message(e.message))}

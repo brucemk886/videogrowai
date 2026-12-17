@@ -196,6 +196,7 @@ tr:hover { background: var(--bg); }
 .form-input:focus, .form-textarea:focus, .form-select:focus { border-color: var(--primary); }
 .form-textarea { min-height: 80px; resize: vertical; }
 .form-hint { font-size: 12px; color: var(--text2); margin-top: 4px; }
+#gen-muse .form-row:has(#gen-muse-count){grid-template-columns:repeat(3,minmax(0,1fr))}
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
 /* ===== Modal ===== */
