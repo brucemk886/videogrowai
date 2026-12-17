@@ -186,7 +186,7 @@ function mountMuse(el,call,reload){
      if(seq!==revision)return
      if(shared){
        const before=ready
-       ready=data.available>0
+       ready=data.ready===true
        button.disabled=!ready||sending
        if(!ready||!before)status.textContent=ready?'使用共享 Muse 账号池自动分配，每条独立生成。':'暂无可用 Muse 账号，请联系管理员。'
        return

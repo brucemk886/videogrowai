@@ -60,13 +60,7 @@ export async function manageMuse(db,bucket,d,s,verify,batch){
  }
  const poolOwner=await musePoolOwner(db,s)
  if(d.action==='info'){
-   if(!admin){
-     if(!poolOwner)return {available:0,idle:0,queued:0}
-     const stats=await db.first(`SELECT count(*) available,count(CASE WHEN poll>=? AND NOT EXISTS(${busy}) THEN 1 END) idle
-       FROM muse_pool d WHERE d.owner=? AND enabled=1 AND digest IS NOT NULL AND seen>0`,Date.now()-60000,poolOwner)
-     const {queued}=await db.first(`SELECT count(*) queued FROM studio_jobs WHERE owner=? AND ${pending} AND json_extract(remote,'$.device') IS NULL`,owner)
-     return {...stats,queued}
-   }
+   if(!admin)return {ready:!!poolOwner}
    const devices=await db.all(`SELECT device,name,seen,poll,enabled,(${busy}) AS currentJob FROM muse_pool d WHERE owner=? AND digest IS NOT NULL ORDER BY rowid`,owner)
    const {queued}=await db.first(`SELECT count(*) queued FROM studio_jobs WHERE ${pending} AND ${pool}=? AND json_extract(remote,'$.device') IS NULL`,owner)
    return {devices,queued,now:Date.now()}

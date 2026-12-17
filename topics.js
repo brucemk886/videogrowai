@@ -437,7 +437,7 @@ if(can('topics'))(function(){
    const dur=field('duration')
    for(const opt of dur.options)opt.disabled=opt.hidden=native&&(+opt.value<5||+opt.value>10)
    if(dur.selectedOptions[0]?.disabled)dur.value=5
-   q('.moviePool').hidden=!native
+   q('.moviePool').hidden=!isAdmin||!native
    const photos=q('.videoPhotos')
    photos.hidden=kind!=='movie'
    if(kind!=='movie')return
@@ -459,7 +459,7 @@ if(can('topics'))(function(){
    try{
      const data=await api('studio/muse-hook',{action:'info'})
      const enabled=data.devices?.filter(d=>d.enabled&&d.seen)
-     const available=enabled?.length??data.available
+     const available=isAdmin?enabled.length:data.ready
      const select=field('provider')
      if(!poolInfo){
        select.add(new Option('Muse · 自动轮询','muse'),0)
@@ -467,9 +467,10 @@ if(can('topics'))(function(){
        poolInfo=data
        summary()
      }
-     const idle=enabled?.filter(d=>!d.currentJob&&data.now-d.poll<=60000).length??data.idle
-     q('.moviePool').textContent=available?available+' 个已认证 · '+idle+' 个空闲 · '+(isAdmin?'':'我的任务 ')+data.queued+' 条排队':isAdmin?'请先在视频生成页绑定 Muse 账号':'暂无可用 Muse 账号，请联系管理员'
-   }catch{q('.moviePool').textContent='暂时无法读取账号状态'}
+     if(!isAdmin)return
+     const idle=enabled.filter(d=>!d.currentJob&&data.now-d.poll<=60000).length
+     q('.moviePool').textContent=available?available+' 个已认证 · '+idle+' 个空闲 · '+data.queued+' 条排队':'请先在视频生成页绑定 Muse 账号'
+   }catch{if(isAdmin)q('.moviePool').textContent='暂时无法读取账号状态'}
  }
  field('provider').onchange=()=>{field('provider').dataset.touched='1';summary()}
  const cost=n=>n*(kind==='image'?1:({mini:2,fast:3,standard:5})[field('variant').value]*Number(field('duration').value))
@@ -1921,7 +1922,7 @@ if(can('topics'))(function(){
    }
    render();if(!product)await find()
  }
- setInterval(()=>{if(!root.hidden&&muse()&&!document.hidden)readPool()},15000)
+ setInterval(()=>{if(isAdmin&&!root.hidden&&muse()&&!document.hidden)readPool()},15000)
  setInterval(()=>{if(!queue.hidden&&!document.hidden&&!changing&&!refresh.disabled&&!entries.querySelector('details[open]'))load()},15000)
  window.addEventListener('hashchange',show);show()
 })()
