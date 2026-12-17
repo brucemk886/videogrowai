@@ -9,9 +9,9 @@ import {museClient,museInput} from './muse.mjs'
 const admin={id:'a',role:'admin'}
 const env={MUSE_BASE_URL:'https://video.example',MUSE_API_KEY:'private-key'}
 const input={prompt:'cup',duration:5,size:'9:16'}
-test('Muse accepts only whole seconds from 5 through 30',()=>{
- for(let duration=5;duration<=30;duration++)assert.equal(museInput({...input,duration}).duration,duration)
- for(const duration of [4,5.5,30.5,31])assert.throws(()=>museInput({...input,duration}))
+test('Muse accepts only whole seconds from 4 through 15',()=>{
+ for(let duration=4;duration<=15;duration++)assert.equal(museInput({...input,duration}).duration,duration)
+ for(const duration of [3,5.5,16,30])assert.throws(()=>museInput({...input,duration}))
 })
 test('text-only Muse failure is terminal and does not resubmit',async t=>{
  const db=new DatabaseSync(':memory:')

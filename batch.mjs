@@ -113,7 +113,7 @@ export async function batches(db,path,d,s,recheckImage,allowMuse=false){
  const native=kind==='movie'&&variant==='muse'
  if(native){
    permit(allowMuse)
-   check(Number.isInteger(duration)&&duration>=5&&duration<=30&&['9:16','16:9','1:1'].includes(d.size),'请选择 Muse 时长和比例')
+   check(Number.isInteger(duration)&&duration>=4&&duration<=15&&['9:16','16:9','1:1'].includes(d.size),'请选择 Muse 时长和比例')
    check(await musePoolOwner(db,s),'请先在视频生成页绑定并验证 Muse 账号')
  }else if(kind==='movie')check(['mini','fast','standard'].includes(variant)&&Number.isInteger(duration)&&duration>=4&&duration<=15,'模型或时长无效')
  const expanded=d.rows.flatMap((row,group)=>{

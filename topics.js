@@ -37,7 +37,7 @@ if(can('topics'))(function(){
  <label>生成平台<select name="provider"><option value="symphony">TikTok Symphony</option></select></label>
  <small class="moviePool" hidden></small>
  <label>画面比例<select name="ratio"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
- <label>视频模型<select name="variant"><option value="mini">Seedance 2.0 Mini</option><option value="fast">Seedance 2.0 Fast</option><option value="standard">Seedance 2.0</option></select></label><label>视频时长<select name="duration">${Array.from({length:27},(_,i)=>'<option value="'+(i+4)+'" '+(i===1?'selected':'')+'>'+(i+4)+' 秒</option>').join('')}</select></label>
+ <label>视频模型<select name="variant"><option value="mini">Seedance 2.0 Mini</option><option value="fast">Seedance 2.0 Fast</option><option value="standard">Seedance 2.0</option></select></label><label>视频时长<select name="duration">${Array.from({length:12},(_,i)=>'<option value="'+(i+4)+'" '+(i===1?'selected':'')+'>'+(i+4)+' 秒</option>').join('')}</select></label>
  <label>人物出镜<select name="actor"><option>智能匹配</option><option>真人出镜</option><option>无人出镜</option></select></label>
  <label>视频声音<select name="sound"><option>智能匹配</option><option>人物口播</option><option>环境音</option><option>背景音乐</option><option>静音</option></select></label>
  <label>视频字幕<select name="subtitles"><option>无字幕</option><option>关键卖点字幕</option><option>口播字幕</option></select></label>
@@ -434,9 +434,6 @@ if(can('topics'))(function(){
    field('variant').parentElement.hidden=native
    field('ratio').parentElement.hidden=!native
    field('versions').parentElement.hidden=kind!=='movie'
-   const dur=field('duration')
-   for(const opt of dur.options)opt.disabled=opt.hidden=native?+opt.value<5:+opt.value>15
-   if(dur.selectedOptions[0]?.disabled)dur.value=5
    q('.moviePool').hidden=!isAdmin||!native
    const photos=q('.videoPhotos')
    photos.hidden=kind!=='movie'
@@ -1182,7 +1179,7 @@ if(can('topics'))(function(){
    if(!p)throw Error('请先选择产品')
    if(!isAlbum()&&!referenceMovie()&&missing().length)throw Error('请补全核心策略')
    if(!Number.isInteger(n)||n<1||n>30)throw Error('每批 1–30 条，请缩小勾选范围或调整数量')
-   const [minSeconds,maxSeconds]=variant==='muse'?[5,30]:[4,15]
+   const [minSeconds,maxSeconds]=[4,15]
    if(kind==='movie'&&(!Number.isInteger(duration)||duration<minSeconds||duration>maxSeconds))throw Error('请输入 '+minSeconds+'–'+maxSeconds+' 秒的整数时长')
    if(!refs.length)throw Error('请先确认产品图片已加载')
    if(isAlbum())return planAlbums(p,n,refs,useAI,inspect)

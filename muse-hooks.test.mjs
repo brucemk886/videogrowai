@@ -33,7 +33,7 @@ test('native Muse private claim, serial queue, reference, idempotent MP4 return 
  assert.deepEqual(await status(),{has_task:false})
  await assert.rejects(api('verify','GET',null,'bad'),/认证/)
  assert.deepEqual(await api('verify'),{device})
- const data={prompt:'cup',duration:5,size:'9:16',images:['data:image/png;base64,YQ==']}
+ const data={prompt:'cup',duration:4,size:'9:16',images:['data:image/png;base64,YQ==']}
  const {id}=await manage('create',data)
  await manage('create',data)
  assert.deepEqual(await status(),{has_task:true})
@@ -41,6 +41,7 @@ test('native Muse private claim, serial queue, reference, idempotent MP4 return 
  const pair=await Promise.all([claim(),claim()])
  assert.equal(pair.filter(r=>r.task).length,1)
  assert.equal(pair.find(r=>r.task).task.task_id,id)
+ assert.equal(pair.find(r=>r.task).task.duration,4)
  assert.deepEqual(await status(),{has_task:false})
  assert.equal(await (await api('reference?id='+id+'&index=0')).text(),'a')
  const complete=()=>api('complete?id='+id,'POST')
@@ -110,7 +111,7 @@ test('creative center Muse variants stay out of Symphony and track native callba
  const {device,key}=await manage('bind')
  await api('verify','GET',null,key)
  sql.exec("INSERT INTO products(id,name,edited,thumb,photo) VALUES('p','Cup',1,'thumb','data:image/jpeg;base64,YQ==')")
- const data={kind:'movie',variant:'muse',duration:30,size:'9:16',product:'p',edited:1,batch:crypto.randomUUID(),refs:[0],rows:[1,2].map(index=>({prompt:'Cup '+index,topic:'demo',people:'family',scene:'home',format:'review',style:'simple',key:'demo',video:{group:1,index,caption:'Test'}}))}
+ const data={kind:'movie',variant:'muse',duration:15,size:'9:16',product:'p',edited:1,batch:crypto.randomUUID(),refs:[0],rows:[1,2].map(index=>({prompt:'Cup '+index,topic:'demo',people:'family',scene:'home',format:'review',style:'simple',key:'demo',video:{group:1,index,caption:'Test'}}))}
  const add=()=>batches(db,'/studio/batch-add',data,{role:'admin',id:'u'},null,true)
  await add();await add()
  await drain(db,()=>assert.fail())
@@ -118,7 +119,7 @@ test('creative center Muse variants stay out of Symphony and track native callba
  assert.equal(db.all("SELECT id FROM studio_jobs WHERE version='muse-hook'").length,2)
  assert.equal((await api('status?device='+device)).has_task,true)
  const {task}=await api('claim','POST',null,key)
- assert.equal(task.duration,30)
+ assert.equal(task.duration,15)
  await api('fail?id='+task.task_id,'POST',null,key)
  const row=db.first('SELECT * FROM creative_queue WHERE id=?',task.task_id)
  assert.equal(row.state,'failed')
