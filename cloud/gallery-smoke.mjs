@@ -59,7 +59,7 @@ try{
  await page.click('.gNext')
  await page.click('.gAll')
  await page.evaluate(()=>{
-   const same=document.querySelector('.gCommon input[type=checkbox]')
+   const same=document.querySelector('.gCommon [data-field=same]')
    const text=document.querySelectorAll('.gCommon input[type=text]')
    text[0].value='图集标题'
    text[1].value='厨房收纳盒'
@@ -171,11 +171,14 @@ try{
  await page.evaluate(()=>{
    const picks=document.querySelectorAll('.albumPick')
    for(const i of [2,0,1,3,1,1])picks[i].click()
+   document.querySelector('input[value="job2-0:0"]').click()
+   if(!picks[2].indeterminate)throw Error('partial album selection')
    $('resultNext').click()
  })
  await page.waitForFunction(()=>document.querySelectorAll('.albumPick').length===3)
  await page.evaluate(()=>{
    document.querySelectorAll('.albumPick').forEach(p=>p.click())
+   document.querySelector('input[value="job5-2:0"]').click()
    $('publishSelected').click()
  })
  await page.waitForSelector('#publish:not([hidden]) #albumSlots button',{timeout:3000})
@@ -227,12 +230,24 @@ try{
    assert.equal(task.handle,'a3')
    assert.equal(task.productTitle,k===1?'Manual':k%2?'Second':'First')
    assert.equal(task.scheduleAt,first+1800*k)
-   assert.deepEqual(task.sources.map(v=>v.id),[0,1,2,3].map(n=>'job'+i+'-'+n))
+   assert.deepEqual(task.sources.map(v=>v.id),(i===2?[1,2,3]:i===5?[0,1,3]:[0,1,2,3]).map(n=>'job'+i+'-'+n))
  }
  assert.equal(await page.evaluate(()=>$('submitBtn').disabled&&$('msg').textContent.includes('6 / 7')),true)
  assert.equal(await page.evaluate(()=>{resetPicked();return $('singleDestination').contains($('publishAccount'))&&$('singleDestination').contains($('productId'))}),true)
+ await page.evaluate(()=>{location.hash='results'})
+ await page.waitForSelector('.publishAlbum',{timeout:3000})
+ const partialResult=await page.evaluate(()=>{
+   const id=document.querySelector('.albumPick').dataset.album.slice(5)
+   for(const n of [3,0,2])document.querySelector('input[value="job'+id+'-'+n+':0"]').click()
+   const b=document.querySelector('.publishAlbum')
+   if(!b.textContent.includes('3 张'))throw Error('wrong selected count')
+   b.click()
+   return [id,photoItems.map(i=>i.id),$('galleryTitle').value]
+ })
+ assert.deepEqual(partialResult[1],[0,2,3].map(n=>'job'+partialResult[0]+'-'+n))
+ assert.equal(partialResult[2],'Title '+partialResult[0])
  assert.deepEqual(errors,[])
- console.log('gallery UI passed, 20 images, 4 posts, 4 accounts, overrides, direct photo navigation and reorder')
+ console.log('gallery UI passed, 20 images, 4 posts, 4 accounts, overrides, direct photo navigation, reorder, partial albums and 7 scheduled posts')
 }finally{await browser.close()}
 
 
