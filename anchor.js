@@ -28,9 +28,16 @@
      row.scheduleAt=start.value?ms+i*step*60000:0
      row.label.textContent=(i+1)+' · '+(row.scheduleAt?new Date(row.scheduleAt).toLocaleString():(items.length>1?'待设置':'立即发布'))
    }
+   $('fillCopy').disabled=!pending.some(r=>!r.text.value.trim())||!draft.value.trim()
    $('oneCount').textContent='视频素材 · '+items.length+' 条'
    $('sendOne').textContent=pending.length?'确认发布 '+pending.length+' 条':items.length?'已全部提交':'确认发布'
    $('sendOne').disabled=working||!pending.length||!checked?.joined
+ }
+ const draft=$('oneDefault')
+ draft.oninput=()=>{$('defaultCount').textContent=draft.value.length+' / 2200';times()}
+ $('fillCopy').onclick=()=>{
+   for(const r of items)if(!r.sent&&!r.text.value.trim()){r.text.value=draft.value;r.text.oninput()}
+   times()
  }
  function render(selected){
    $('oneRows').replaceChildren()
@@ -38,15 +45,20 @@
      const article=document.createElement('article'),clip=document.createElement('video'),box=document.createElement('div')
      const label=document.createElement('strong'),text=document.createElement('textarea'),note=document.createElement('small')
      clip.controls=true;clip.preload='metadata';clip.src=item.url
-     text.value=item.videoGroup?.caption||'';text.maxLength=2200;text.placeholder='填写这条视频的独立发布文案'
+     text.value=item.videoGroup?.caption||draft.value;text.maxLength=2200;text.placeholder='填写这条视频的独立发布文案'
      text.setAttribute('aria-label','视频文案')
      note.textContent='正在读取视频时长…'
      clip.onloadedmetadata=()=>note.textContent=clip.duration.toFixed(1)+' 秒'
      clip.onerror=()=>note.textContent='视频无法加载，请在生成结果中刷新链接'
-     box.append(label,text,note);article.append(clip,box);$('oneRows').append(article)
+     const heading=document.createElement('div'),count=document.createElement('small')
+     heading.className='row';count.className='end'
+     const update=()=>{count.textContent='视频文案 · '+text.value.length+' / 2200'}
+     text.oninput=()=>{update();times()};update()
+     heading.append(label,count)
+     box.append(heading,text,note);article.append(clip,box);$('oneRows').append(article)
      return {item,clip,text,note,label,requestId:crypto.randomUUID()}
    })
-   if(!items.length)$('oneRows').textContent='在生成结果勾选一条或多条视频，点击「挂锚点发布」。'
+   if(!items.length)$('oneRows').textContent='在生成结果勾选一条或多条视频，点击「发布」后选择「TikTok One · 挂锚点发布」。'
    times()
  }
  async function accounts(){
@@ -120,6 +132,10 @@
    times()
    const pending=items.filter(r=>!r.sent)
    if(!checked?.joined||!pending.length)return
+   if(draft.value.trim()&&pending.some(r=>!r.text.value.trim())){
+     if(!confirm('有视频的文案为空，是否填入默认文案？取消将返回编辑。'))return
+     $('fillCopy').onclick()
+   }
    if(items.length>1&&(!start.value||!gap.value||!gap.checkValidity()))throw Error('请填写起始时间和正整数间隔')
    for(const r of pending){
      if(!Number.isFinite(r.clip.duration)||r.clip.duration<3||r.clip.duration>Math.min(600,checked.max))throw Error('请检查视频是否加载成功，时长需在 3 至 '+checked.max+' 秒内')

@@ -750,3 +750,13 @@ body:has(#topics:not([hidden])) #menu a.active{background:#e8eaff;color:#58469c}
 #oneHistory{padding:20px 22px;border-bottom:1px solid #e9ecf6}
 #anchorPanel .primary.end{margin-left:auto}
 #oneRows textarea{min-height:96px}
+
+#videoChannels{width:440px;padding:24px;color:inherit}
+#videoChannels>button{display:grid;gap:4px;width:100%;text-align:left;padding:16px;margin-top:12px}
+#videoChannels>button:hover,#videoChannels>button:focus-visible{background:#f5f4ff;border-color:var(--accent)}
+#anchorSelected strong{color:var(--accent)}
+#oneCopy{margin:16px 0;padding:16px;background:#f6f7fc;border-radius:12px}
+#oneCopy label{margin:0}
+#oneDefault{margin:10px 0;min-height:80px}
+#oneRows:empty{display:none}
+#oneRows{margin:12px 0}

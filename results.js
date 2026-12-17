@@ -36,9 +36,14 @@ if(can('results')){
  const publishButton=$('publishSelected')
  $('selectionBar').hidden=false
  publishButton.hidden=!can('publish')
- const anchorButton=$('anchorSelected')
- if(anchorButton)anchorButton.onclick=()=>{
-   if(!busy&&!preparing&&window.openAnchors?.([...chosen.values()])){chosen.clear();selection()}
+ const channels=$('videoChannels')
+ if(channels){
+   $('channelCancel').onclick=()=>channels.close()
+   $('cloudSelected').onclick=()=>{channels.close();startPublish(false)}
+   $('anchorSelected').onclick=()=>{
+     channels.close()
+     if(!busy&&!preparing&&chosen.size&&window.openAnchors?.([...chosen.values()])){chosen.clear();selection()}
+   }
  }
  const remove=$('deleteSelected')
  function selection(){
@@ -71,7 +76,6 @@ if(can('results')){
      publish.disabled=preparing||!available||selected.length!==n
      publish.textContent=n?'发布已选 '+n+' 张':'发布图集'
    }
-   if(anchorButton)anchorButton.hidden=!window.openAnchors||deleteOnly||image||!keys.length||preparing
    remove.hidden=!keys.length
    remove.disabled=preparing
    $('batchGallery').hidden=!can('publish')||deleteOnly||!!album||!image||keys.length<2
@@ -153,7 +157,14 @@ if(can('results')){
    selection()
    location.hash='publish'
  }
- publishButton.onclick=()=>startPublish(false)
+ publishButton.onclick=()=>{
+   if(channels&&window.openAnchors&&chosen.size&&[...chosen.values()].every(x=>x.kind==='movie'&&x.url)){
+     $('channelSummary').textContent='已选 '+chosen.size+' 条视频 · 按勾选顺序发布'
+     channels.showModal()
+     return
+   }
+   startPublish(false)
+ }
  $('batchGallery').onclick=()=>startPublish(true)
  const pending=j=>j.active&&(j.status==='processing'||j.status==='completed'&&!j.urls.length)
  const detail=node('dialog','','assetDetail')

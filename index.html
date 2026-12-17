@@ -34,7 +34,12 @@
 <div id="results" hidden>
 <section class="resultTools">
 <div class="row"><select id="resultAccount" aria-label="生成账号"></select><select id="resultSource" aria-label="生成来源"><option value="">全部来源</option><option value="queue">批量队列</option><option value="single">单独生成</option></select><select id="resultKind" aria-label="素材类型"><option value="">全部类型</option></select><select id="resultPublication" aria-label="发布状态"><option value="unpublished">未发布</option><option value="published">已发布</option><option value="all">全部状态</option></select><button id="resultRefresh" class="green">刷新进度</button></div>
-<div class="row" id="selectionBar" hidden><span id="selectedCount"></span><button id="clearSelected" class="end">清空</button><button id="deleteSelected" hidden>删除所选</button><button id="batchGallery" hidden>分组配图</button><!--anchor-admin--><button hidden id="anchorSelected">挂锚点发布</button><!--/anchor-admin--><button id="publishSelected">发布</button></div>
+<div class="row" id="selectionBar" hidden><span id="selectedCount"></span><button id="clearSelected" class="end">清空</button><button id="deleteSelected" hidden>删除所选</button><button id="batchGallery" hidden>分组配图</button><!--anchor-admin--><dialog id="videoChannels" aria-labelledby="channelTitle">
+<div class="row"><h2 id="channelTitle">选择发布渠道</h2><button id="channelCancel" class="end">取消</button></div>
+<p id="channelSummary"></p>
+<button id="anchorSelected"><strong>TikTok One · 挂锚点发布</strong><small>选择推广项目，逐条编辑文案并排期</small></button>
+<button id="cloudSelected"><strong>云手机发布</strong><small>使用云手机账号及商品设置</small></button>
+</dialog><!--/anchor-admin--><button id="publishSelected">发布</button></div>
 <div role="status" id="resultNotice"></div>
 </section>
 <div id="resultCards"></div>
@@ -65,6 +70,11 @@
 <p role="status" id="oneMsg"></p>
 </section>
 <section><div class="row"><h2 id="oneCount">视频素材</h2><a class="end" href="#results">去生成结果选择视频 →</a></div>
+<div id="oneCopy">
+<div class="row"><label for="oneDefault">默认视频文案</label><small id="defaultCount" class="end">0 / 2200</small></div>
+<textarea id="oneDefault" maxlength="2200" placeholder="可提前填写视频描述和 #话题标签，选择素材后自动填入没有文案的视频"></textarea>
+<div class="row"><small>优先保留每条视频自带的文案。修改默认文案后，可填入仍为空的文案框。</small><button class="end" id="fillCopy">填入空白文案</button></div>
+</div>
 <div id="oneRows"></div>
 <div class="row"><a href="#history">查看发布记录</a><button id="sendOne" disabled class="primary end">确认发布</button></div>
 </section>

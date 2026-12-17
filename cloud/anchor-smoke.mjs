@@ -23,7 +23,7 @@ try{
    window.addEventListener('hashchange',()=>{for(const k of ['publish','results','history'])$(k).hidden=location.hash!=='#'+k})
    Object.defineProperty(HTMLMediaElement.prototype,'duration',{get:()=>15})
    api=async(path,d)=>{
-     if(path==='studio/results')return {page:1,pages:1,channels:[],total:2,jobs:[1,2].map(i=>({id:'j'+i,kind:'movie',created:1,status:'completed',prompt:'video',urls:['https://mock.test/'+i+'.mp4']}))}
+     if(path==='studio/results')return {page:1,pages:1,channels:[],total:2,jobs:[1,2].map(i=>({id:'j'+i,kind:'movie',created:1,status:'completed',prompt:'video',videoGroup:{caption:i===1?'original':''},urls:['https://mock.test/'+i+'.mp4']}))}
      if(path!=='one-publish')throw Error(path)
      if(d.action==='submit'){sent.push(d);return {id:'job'}}
      return ({status:{connected:true,displayName:'test',brand:'Demo'},accounts:{accounts:[{id:'1',name:'A'}]},projects:{projects:[{id:'2',name:'P'}],pages:1},prepare:{anchorId:'3',name:'Shop',joined:true,max:60},history:{tasks:[{name:'A',campaign:'P',status:'published',verified:true,created:1}]}})[d.action]
@@ -32,7 +32,13 @@ try{
  for(const path of ['gallery.js','anchor.js','results.js'])await page.addScriptTag({path})
  await page.waitForSelector('.pickMedia input',{timeout:4000})
  await page.evaluate(()=>document.querySelectorAll('.pickMedia input').forEach(i=>i.click()))
+ await page.click('#publishSelected')
+ await page.click('#channelCancel')
+ assert.equal(await page.evaluate(()=>document.querySelectorAll('.pickMedia input:checked').length),2)
+ await page.evaluate(()=>{$('oneDefault').value='fallback #demo';$('oneDefault').dispatchEvent(new Event('input'))})
+ await page.click('#publishSelected')
  await page.click('#anchorSelected')
+ assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#oneRows textarea')].map(r=>r.value)),['original','fallback #demo'])
  await page.waitForSelector('#oneCreator option[value="1"]',{timeout:3000})
  await page.select('#oneCreator','1');await page.select('#oneCampaign','2')
  await page.evaluate(()=>{
