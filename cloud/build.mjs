@@ -1,7 +1,7 @@
 import {PER_ACCOUNT} from './image-capacity.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 const read=p=>readFileSync(p,'utf8')
-const files={}
+const files={'/muse/setup':read('deploy/muse/native.md')+'\n```python\n'+read('deploy/muse/native.py')+'\n```\n'}
 for(const path of ['index.html','login.html','login.js','panel.css','symphony.css','panel.js','ui.js','image.js','movie.js','studio.js','results.js','gallery.js','products.js','topics.js'])files['/'+path]=read(path)
 files['/password-worker.js']=read('node_modules/scrypt-js/scrypt.js')+'\n;self.onmessage=({data})=>{const bytes=new TextEncoder();self.postMessage(scrypt.syncScrypt(bytes.encode(data.password),bytes.encode(data.salt),65536,8,2,32))}'
 files['/auth.js']=read('cloud/browser.js')
@@ -26,7 +26,11 @@ const domain=grow?'videogrowai.com':'xmyctk.com'
 const name=grow?'videogrow-studio':'xmyctk'
 const {account,db}=JSON.parse(read(grow?'private/videogrow-target.json':'private/cloud-target.json').replace(/^\uFEFF/,''))
 const config={name,main:'cloud/worker.mjs',account_id:account,compatibility_date:'2025-12-01',compatibility_flags:['nodejs_compat'],workers_dev:true,preview_urls:false,d1_databases:[{binding:'DB',database_name:name+'-production',database_id:db}]}
-if(grow)config.workers_dev=false
+if(grow){
+ config.workers_dev=false
+ config.ratelimits=[{name:'MUSE_POLL',namespace_id:'519257',simple:{limit:60,period:60}}]
+ config.r2_buckets=[{binding:'MUSE_MEDIA',bucket_name:'videogrow-studio-muse'}]
+}
 if(process.argv.includes('--live')){
  config.triggers={crons:['* * * * *']}
  config.workers_dev=false

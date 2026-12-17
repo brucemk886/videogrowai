@@ -167,7 +167,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    return JSON.stringify([...new Set([data,...(Array.isArray(rows)?rows:[]),...extractVideoAssets(data)]
      .map(v=>v?.vid||v?.videoId||v?.video_id||v?.Vid).filter(v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v)))].slice(0,8))
  }
- const publicJob=job=>({official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
+ const publicJob=job=>({...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
  const pending=new Set()
  return async function handle(path,d,s,verify,batch){
    if(path==='/studio/reference-ideas')return expandReference(db,d,s,verify,request,kieKey)
@@ -184,6 +184,13 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      const href=JSON.parse(job.urls)[d.index]
      check(Number.isInteger(d.index)&&https(href),'视频不存在，请刷新生成结果')
      const url=new URL(href)
+     if(job.version==='muse-hook'){
+       check(env.MUSE_MEDIA&&/^https:\/\/videogrowai\.com\/muse\/media\/[0-9a-f]{64}\.mp4$/.test(href),'Muse 视频地址无效')
+       const file=await env.MUSE_MEDIA.get('videos/'+url.pathname.split('/').pop())
+       check(file,'Muse 视频已失效')
+       await verify()
+       return {stream:file.body}
+     }
      if(job.version==='muse')muse.media(href)
      else check(!url.port&&/\.(tiktokcdn(-us|-eu)?|tiktok|tiktokv|byteoversea|byteimg|ibyteimg|ibytedtos|bytepluscdn|bytevod|bytedance|ttwstatic)\.com$/.test(url.hostname),'暂不支持该视频域名，请打开视频后另存')
      const response=await request(url,{redirect:'error',signal:AbortSignal.timeout(300000)}).catch(()=>null)
@@ -278,6 +285,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      const canvasPending=rows.some(row=>Object.values(row.reruns).some(r=>['queued','preparing','sending','uncertain'].includes(r.state)))||rows.some(row=>['canvas:queued','canvas:preparing','canvas:sending','canvas:uncertain'].includes(row.status))
      if(!admin)return {canvasPending,channels:[],total,page,pages,jobs:rows.map(row=>({...publicJob(row),canRegenerate:row.canRegenerate,reruns:row.reruns,replaced:JSON.parse(row.slots||"[]"),...(row.batch?{batch:row.batch,productName:row.productName,binding:row.binding,album:row.album||undefined}:{}),published:JSON.parse(row.indices||"[]"),kind:row.kind,active:row.channel==='muse'?muse.available(s):!!row.accountId&&(row.profileOwner===s.id||ids.includes(row.channel))}))}
      for(const row of [...channels,...rows]){
+       if(row.channel==='muse-hook'){row.name='Muse 原生';row.accountId='Hooks'}
        if(row.channel==='muse'){row.name='Muse';row.accountId='muse'}
        const share=delegated.find(a=>a.version===row.channel)
        if(share){row.originalId=share.originalId;row.accountId=share.accountId}
@@ -320,7 +328,8 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      const rows=await db.prepare('SELECT * FROM studio_jobs WHERE owner=? AND kind=? ORDER BY created DESC LIMIT 50').all(owner,kind)
      if(auto)return {museReady:muse.available(s),connected:!!pool.length,accounts:[],automatic:pool.length?{web:!!webPool.length,officialOnly}:null,
        jobs:rows.map(row=>({...publicJob(row),active:row.version==='muse'?muse.available(s):accounts.some(a=>a.version===row.version)}))}
-     return {museReady:muse.available(s),connected:!!accounts.length,accounts:accounts.map(({version,...item})=>item),jobs:rows.map(row=>{
+     return {hookReady:!!env.MUSE_MEDIA,museReady:muse.available(s),connected:!!accounts.length,accounts:accounts.map(({version,...item})=>item),jobs:rows.map(row=>{
+       if(row.version==='muse-hook')return {...publicJob(row),active:true,name:'Muse 原生',accountId:'Hooks'}
        if(row.version==='muse')return {...publicJob(row),active:muse.available(s),name:'Muse',accountId:'muse'}
        const match=accounts.find(a=>a.version===row.version)
        return {...publicJob(row),active:!!match,accountId:match?.accountId,name:match?.name}
@@ -357,6 +366,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    if(path==='/studio/query'){
      const job=await db.prepare('SELECT * FROM studio_jobs WHERE id=? AND kind=?').get(d.id,kind)
      permit(job&&(job.owner===owner||s.role==='admin'))
+     if(job.version==='muse-hook')return publicJob(job)
      if(job.version==='muse')return publicJob(await muse.query(db,job,s))
      const source=await db.prepare('SELECT profile,owner FROM studio_profiles WHERE version=?').get(job.version)
      permit(source&&(source.owner===job.owner||delegated.some(a=>a.version===job.version)||s.role==='admin'&&!!await db.prepare("SELECT id FROM users WHERE id=? AND role='admin' AND enabled=1").get(source.owner)))

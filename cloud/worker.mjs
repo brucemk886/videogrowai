@@ -1,3 +1,4 @@
+import {manageMuse,museRoute} from './muse-hooks.mjs'
 import {WorkerEntrypoint} from 'cloudflare:workers'
 import {dispatchImages,executeImage,collectImages,recheckImage} from './canvas.mjs'
 import {drain,batches} from '../batch.mjs'
@@ -42,6 +43,12 @@ export default {
      headers.set('Content-Type',path.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8')
      return new Response(site[path],{headers})
    }
+   if(path==='/muse/setup'&&req.method==='GET')return new Response(site[path],{headers:{'Content-Type':'text/plain; charset=utf-8'}})
+   if(path==='/muse/status'&&env.MUSE_POLL){
+     const {success}=await env.MUSE_POLL.limit({key:req.headers.get('cf-connecting-ip')||'unknown'})
+     if(!success)return send({has_task:false},429)
+   }
+   if(path.startsWith('/muse/'))return await museRoute(req,database(env.DB),env.MUSE_MEDIA,send)
    if(req.method!=='POST'&&!(path==='/'&&['GET','HEAD'].includes(req.method)))return send({error:'页面不存在'},404)
    if(!env.STUDIO_KEY)return send({error:'正在初始化'},503)
    const v=vault(env.STUDIO_KEY)
@@ -56,7 +63,7 @@ export default {
    }
    check(req.headers.get('origin')===url.origin&&req.headers.get('x-studio')==='1','来源无效',403)
    const size=Number(req.headers.get('content-length'))
-   check(size>0&&size<=(path==='/studio/muse-create'?14500000:path==='/studio/reference-video'?12582912:path==='/upload'?100000000:path==='/studio/upload'?14500000:path.startsWith('/studio/batch-')?480000:path==='/studio/product-save'?1950000:path==='/admin/groups'?120000:path==='/works'?1950000:32000),'请求大小无效',413)
+   check(size>0&&size<=((path==='/studio/muse-create'||path==='/studio/muse-hook')?14500000:path==='/studio/reference-video'?12582912:path==='/upload'?100000000:path==='/studio/upload'?14500000:path.startsWith('/studio/batch-')?480000:path==='/studio/product-save'?1950000:path==='/admin/groups'?120000:path==='/works'?1950000:32000),'请求大小无效',413)
    let d
    if(path==='/studio/reference-video'){
      check(s&&!s.reset&&s.nonce===req.headers.get('x-session')&&(allowed(s,'movie')||allowed(s,'image')),'请检查登录和权限',403)
@@ -72,9 +79,10 @@ export default {
    if(path.startsWith('/studio/')){
      if(['/studio/canvas-start','/studio/canvas-poll'].includes(path))return send({error:'已切换至云端自动生成，请刷新页面'},409)
      check(!s.reset,'请先修改初始密码',403)
-     const lock=path==='/studio/create'||path==='/studio/muse-create'
+     const lock=path==='/studio/create'||path==='/studio/muse-create'||path==='/studio/muse-hook'&&d.action==='create'
      if(lock){check(!pending.has(s.id),'正在提交，请勿重复操作');pending.add(s.id)}
      try{
+       if(path==='/studio/muse-hook')return send(await manageMuse(db,env.MUSE_MEDIA,d,s,verify))
        const output=path==='/studio/batch-list'||path==='/studio/batch-action'
          ?await batches(db,path,d,s,async(id,owner)=>{
            const found=await recheckImage(db,v,id,owner)

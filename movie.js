@@ -15,6 +15,25 @@ mountStudio("movie", `
       </div>
       <div class="card" id="gen-muse" hidden>
         <div class="card-title">Muse 视频生成</div>
+        <div id="gen-hook" hidden>
+          <div class="form-row">
+            <label class="form-group">接入方式<select id="gen-channel" class="form-select"><option value="native">Muse 原生 · Hooks</option><option value="proxy">Muse2API 代理</option></select></label>
+            <div id="gen-device"><div id="gen-device-info" class="form-hint"></div>
+              <button class="btn btn-outline" id="gen-bind">绑定设备</button>
+              <button class="btn btn-outline" id="gen-check">刷新连接</button>
+              <button class="btn btn-outline" id="gen-revoke">撤销</button>
+            </div>
+          </div>
+          <div id="gen-setup" hidden>
+            <label id="gen-secret-box" hidden>一次性显示的设备密钥 · 只填入 Muse 安全连接页，请勿发到聊天中
+              <input class="form-input" type="password" autocomplete="off" readonly id="gen-secret">
+              <button class="btn btn-outline" id="gen-copy-key">复制密钥</button>
+              <button class="btn btn-outline" id="gen-clear-key">隐藏并清除</button>
+            </label>
+            <button class="btn btn-outline" id="gen-copy-guide">复制给 Muse 的接入指令</button>
+            <small>指令不含密钥。完成验证后刷新连接，每个管理员可绑定一台设备。</small>
+          </div>
+        </div>
         <div class="form-row">
           <label class="form-group">画面比例<select class="form-select" id="gen-muse-size"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
           <label class="form-group">期望时长（秒）<input class="form-input" type="number" id="gen-muse-duration" min="4" max="15" value="5"></label>

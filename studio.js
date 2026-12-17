@@ -140,10 +140,49 @@ function referenceUploader(prefix){
 }
 function mountMuse(el,call,reload){
  const platform=el('platform'),card=el('muse'),files=el('muse-files'),button=el('muse-submit'),status=el('muse-status')
- let selected=[],ready=false,sending=false
+ let selected=[],ready=false,sending=false,proxy=false,device
+ const native=()=>!el('hook').hidden&&el('channel').value==='native'
+ const manage=(action,data={})=>call('muse-hook',{action,...data})
+ const clear=()=>{el('secret').value='';el('secret-box').hidden=true}
+ function refreshDevice(){
+   el('device').hidden=!native()
+   el('setup').hidden=!native()||!device
+   el('bind').textContent=device?'重置密钥':'绑定设备'
+   el('revoke').hidden=!device
+   el('device-info').textContent=device?.seen?'最近认证 · '+new Date(device.seen).toLocaleString():device?'等待 Muse 验证':'尚未绑定 Muse 设备'
+   ready=native()?!!device?.seen:proxy
+   button.disabled=!ready||sending
+   status.textContent=ready?'使用 Muse 账号额度，实际时长和比例以成片为准。':native()?'请先绑定设备，复制接入指令给 Muse。':'Muse 代理尚未连接或未授权。'
+ }
+ async function inspect(){
+   try{device=(await manage('info')).device;refreshDevice()}catch(e){status.textContent=e.message}
+ }
+ el('channel').onchange=refreshDevice
+ el('check').onclick=inspect
+ el('clear-key').onclick=clear
+ el('bind').onclick=async()=>{
+   if(device&&!confirm('重置会立即停用原设备。已领取的任务需要手动核对并关闭，确定继续？'))return
+   el('bind').disabled=true
+   try{
+     const data=await manage('bind')
+     device={device:data.device}
+     el('secret').value=data.key;el('secret-box').hidden=false
+     refreshDevice()
+   }catch(e){status.textContent=e.message}finally{el('bind').disabled=false}
+ }
+ el('revoke').onclick=async()=>{
+   if(!confirm('撤销后该设备无法继续领取或上传，确定撤销？'))return
+   try{await manage('revoke',{device:device.device});clear();await inspect()}catch(e){status.textContent=e.message}
+ }
+ async function copy(value){
+   try{await navigator.clipboard.writeText(value);status.textContent='已复制'}catch{status.textContent='复制失败，请允许剪贴板权限'}
+ }
+ el('copy-key').onclick=()=>copy(el('secret').value)
+ el('copy-guide').onclick=()=>copy('请为我配置 VideoGrow 的 Muse 原生视频连接器。设备标识 '+device.device+'。请读取 https://videogrowai.com/muse/setup 的安装文档和辅助程序，先检查内容，按文档配置。只通过 credentials.request_api_access 安全链接收取密钥，禁止在聊天中索要密钥。先完成验证和 hooks.dry_run，保持钩子停用，等待我明确同意后才启用。不要生成视频或上传文件。')
  platform.onchange=()=>{
    card.hidden=platform.value!=='muse'
    el('symphony').hidden=!card.hidden
+   if(!card.hidden&&native())inspect()
  }
  function preview(){
    const box=el('muse-preview')
@@ -172,7 +211,7 @@ function mountMuse(el,call,reload){
    if(!prompt)return status.textContent='请填写视频提示词'
    if(!Number.isInteger(duration)||duration<4||duration>15)return status.textContent='请输入 4 至 15 秒的整数时长'
    if(!confirm('向 Muse 提交 '+(selected.length?selected.length+' 张参考图和':'')+'提示词？将使用 Muse 账号额度。'))return
-   sending=files.disabled=button.disabled=platform.disabled=true
+   sending=files.disabled=button.disabled=platform.disabled=el('channel').disabled=true
    status.textContent='正在提交到 Muse…'
    try{
      const images=await Promise.all(selected.map(file=>new Promise((resolve,reject)=>{
@@ -181,14 +220,20 @@ function mountMuse(el,call,reload){
        reader.onerror=()=>reject(Error('读取图片失败'))
        reader.readAsDataURL(file)
      })))
-     await call('muse-create',{prompt,size,duration,images})
+     if(native())await manage('create',{prompt,size,duration,images})
+     else await call('muse-create',{prompt,size,duration,images})
      status.textContent='已提交，生成进度将在下方和「生成结果」中更新。'
      await reload().catch(()=>{status.textContent='已提交，请在生成结果中刷新查看。'})
    }catch(e){status.textContent=e.message+'。请先核对任务记录再重试。'}
-   finally{sending=files.disabled=platform.disabled=false;button.disabled=!ready}
+   finally{sending=files.disabled=platform.disabled=el('channel').disabled=false;button.disabled=!ready}
  }
  return {
-   ready(value){
+   ready(value,hooks){
+     proxy=!!value
+     if(isAdmin&&hooks){
+       if(el('hook').hidden){el('hook').hidden=false;inspect()}
+       return
+     }
      if(ready!==!!value||!value)status.textContent=value?'使用 Muse 账号额度，实际时长和比例以成片为准。':'Muse 尚未连接或未授权，请联系管理员。'
      ready=!!value;button.disabled=!ready||sending
    },
@@ -413,6 +458,16 @@ function mountStudio(kind,html){
      const prompt=document.createElement('div')
      prompt.textContent=job.prompt
      row.append(label,prompt)
+     if(job.nativeMuse&&job.status==='processing'&&isAdmin){
+       const stop=document.createElement('button')
+       stop.className='btn btn-outline'
+       stop.textContent='关闭任务'
+       stop.onclick=async()=>{
+         if(!confirm('这里只关闭站内任务，已在 Muse 开始的生成仍可能消耗额度。确认已核对？'))return
+         try{await call('muse-hook',{action:'stop',id:job.id});await list()}catch(e){message(e.message)}
+       }
+       row.append(job.claimed?'设备已领取，等待回传 ':'等待设备领取 ',stop)
+     }
      if(job.status==='completed'&&!job.urls.length)row.append('请到创作平台查看成品')
      for(const [i,url] of job.urls.entries()){
        const a=document.createElement('a')
@@ -457,7 +512,7 @@ function mountStudio(kind,html){
    const current=++round
    const state=await call('list')
    if(current!==round)return
-   museUI?.ready(state.museReady)
+   museUI?.ready(state.museReady,state.hookReady)
    const previous=picker.value
    const previousChannel=officialMode()
    accounts=isAdmin?state.accounts.filter(a=>!imageMode||a.web):state.automatic?[{accountId:'auto',name:'自动分配',mode:'seedance',enabled:true,web:state.automatic.web,ttoId:state.automatic.officialOnly}]:[];jobs=state.jobs
