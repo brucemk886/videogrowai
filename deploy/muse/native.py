@@ -24,6 +24,7 @@ def api(action, task=None, data=None, index=None):
     if action == "upload":
         method = "PUT"
     req = urllib.request.Request(url, method=method, data=data if data is not None else (b"{}" if method == "POST" else None))
+    req.add_header("User-Agent", "VideoGrow-Muse-Connector/1.0 (+https://videogrowai.com/muse/setup)")
     req.add_header("Content-Type", "video/mp4" if data is not None else "application/json")
     add_surrogate_to_request(req, "custom.videogrowai", allowed_hosts=["videogrowai.com"])
     with urllib.request.build_opener(NoRedirect()).open(req, timeout=300 if data else 30) as res:
