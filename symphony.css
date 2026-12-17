@@ -724,6 +724,22 @@ article img,article video{display:block;max-width:100%;max-height:320px;margin:8
 .prodSlot button:hover{background:#f0f1ff;color:#5248d7}
 .briefBody{margin-top:15px}
 .briefBody input{margin-top:6px;background:white}
+.museActions{display:flex;justify-content:flex-end;align-items:center;gap:10px}
+.museActions .btn{width:auto;margin:0}
+.museTable{width:100%;border-collapse:collapse;font-size:13px;text-align:left;margin:10px 0 20px}
+.museTable th,.museTable td{padding:11px 8px;border-bottom:1px solid var(--border)}
+.museTable td:first-child{font-weight:600;max-width:180px;overflow-wrap:anywhere}
+.museTable th{color:var(--text2);background:var(--bg)}
+.museTable td:last-child,.museTable td:nth-child(2){white-space:nowrap}
+.museTable button{border:0;background:transparent;cursor:pointer;color:#584bd7;padding:5px 7px}
+.museTable button:last-child{color:#c73952}
+.museTable button:disabled{opacity:.4;cursor:default}
+.museTable span{border-radius:20px;padding:4px 9px;background:#eef1f6;color:#627089}
+.museTable .online{background:#e4f8ef;color:#147054}
+.museTable .running{background:#eaf1ff;color:#255cc5}
+.museTable .waiting{background:#fff4dc;color:#945711}
+#gen-setup{background:var(--bg);padding:14px;border-radius:10px;margin-bottom:16px}
+#gen-target{display:block;margin-bottom:10px}
 .briefBody summary{font-size:13px;color:#4b4781;cursor:pointer;margin:10px 0}
 .briefBody textarea{min-height:132px;background:white;margin-bottom:10px}
 .briefBody .applyBrief{background:#5c52ed;color:white}

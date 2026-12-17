@@ -144,36 +144,85 @@ function mountMuse(el,call,reload){
  const native=()=>!el('hook').hidden&&el('channel').value==='native'
  const manage=(action,data={})=>call('muse-hook',{action,...data})
  const clear=()=>{el('secret').value='';el('secret-box').hidden=true}
+ let devices=[],revision=0,changing=false
  function refreshDevice(){
-   el('device').hidden=!native()
+   el('device').hidden=el('pool').hidden=!native()
    el('setup').hidden=!native()||!device
-   el('bind').textContent=device?'重置密钥':'绑定设备'
-   el('revoke').hidden=!device
-   el('device-info').textContent=device?.seen?'最近认证 · '+new Date(device.seen).toLocaleString():device?'等待 Muse 验证':'尚未绑定 Muse 设备'
-   ready=native()?!!device?.seen:proxy
+   el('target').textContent=device?'正在配置 · '+device.name:''
+   const before=ready
+   ready=native()?devices.some(d=>d.seen&&d.enabled):proxy
    button.disabled=!ready||sending
-   status.textContent=ready?'使用 Muse 账号额度，实际时长和比例以成片为准。':native()?'请先绑定设备，复制接入指令给 Muse。':'Muse 代理尚未连接或未授权。'
+   if(!ready||!before)status.textContent=ready?'使用 Muse 账号额度，实际时长和比例以成片为准。':native()?'请先添加、验证并启用至少一个 Muse 账号。':'Muse 代理尚未连接或未授权。'
+ }
+ function showSetup(d,key){
+   if(device?.device!==d.device&&!el('secret-box').hidden&&!confirm('切换账号后当前密钥将无法再次查看，确认已保存？'))return
+   if(device?.device!==d.device)clear()
+   device=d
+   if(key){el('secret').value=key;el('secret-box').hidden=false}
+   refreshDevice()
+ }
+ async function change(action,d={}){
+   if(changing)return
+   if(['bind','rotate'].includes(action)&&!el('secret-box').hidden&&!confirm('当前密钥将无法再次查看，确认已保存？'))return
+   let name
+   if(['bind','rename'].includes(action)){
+     name=prompt('输入 Muse 账号名称（最多 40 字）',d.name||'')?.trim()
+     if(!name)return
+   }
+   if(['rotate','revoke'].includes(action)&&!confirm((action==='rotate'?'重置密钥后需要重新验证':'撤销后该账号将无法接单')+'，确定操作「'+d.name+'」？'))return
+   changing=true
+   try{
+     const result=await manage(action,{device:d.device,name})
+     if(result.key){clear();showSetup(action==='bind'?{device:result.device,name}:d,result.key)}
+     if(action==='revoke'&&device?.device===d.device){clear();device=null}
+     await inspect()
+   }catch(e){status.textContent=e.message}finally{changing=false}
  }
  async function inspect(){
-   try{device=(await manage('info')).device;refreshDevice()}catch(e){status.textContent=e.message}
+   const seq=++revision
+   try{
+     const data=await manage('info')
+     if(seq!==revision)return
+     devices=data.devices
+     if(device){
+       device=devices.find(d=>d.device===device.device)
+       if(!device||device.seen)clear()
+     }
+     const online=d=>d.poll>0&&data.now-d.poll<=60000
+     el('device-info').textContent=devices.filter(d=>online(d)&&d.enabled&&!d.currentJob).length+' 空闲 · '+devices.filter(d=>d.currentJob).length+' 处理中 · '+data.queued+' 排队'
+     const body=el('devices')
+     body.replaceChildren()
+     for(const d of devices){
+       const row=body.insertRow()
+       const title=row.insertCell()
+       title.textContent=d.name
+       title.title=d.device
+       const badge=document.createElement('span')
+       badge.textContent=!d.enabled?'已暂停':!d.seen?'待验证':d.currentJob?'处理中':online(d)?'空闲':d.poll?'轮询中断':'已认证 · 等待轮询'
+       badge.className=!d.enabled?'paused':d.currentJob?'running':online(d)?'online':'waiting'
+       row.insertCell().append(badge)
+       row.insertCell().textContent=d.poll?new Date(d.poll).toLocaleString():'—'
+       row.insertCell().textContent=d.currentJob?.slice(0,8)||'—'
+       const ops=row.insertCell()
+       const add=(label,fn,disabled=false)=>{
+         const b=document.createElement('button')
+         b.textContent=label;b.type='button';b.onclick=fn;b.disabled=disabled
+         ops.append(b)
+       }
+       add(d.enabled?'暂停':'恢复',()=>change(d.enabled?'pause':'resume',d))
+       add('接入指令',()=>showSetup(d))
+       add('改名',()=>change('rename',d))
+       add('重置密钥',()=>change('rotate',d),!!d.currentJob)
+       add('撤销',()=>change('revoke',d),!!d.currentJob)
+     }
+     refreshDevice()
+   }catch(e){status.textContent=e.message}
  }
- el('channel').onchange=refreshDevice
+ el('channel').onchange=()=>{refreshDevice();if(native())inspect()}
  el('check').onclick=inspect
  el('clear-key').onclick=clear
- el('bind').onclick=async()=>{
-   if(device&&!confirm('重置会立即停用原设备。已领取的任务需要手动核对并关闭，确定继续？'))return
-   el('bind').disabled=true
-   try{
-     const data=await manage('bind')
-     device={device:data.device}
-     el('secret').value=data.key;el('secret-box').hidden=false
-     refreshDevice()
-   }catch(e){status.textContent=e.message}finally{el('bind').disabled=false}
- }
- el('revoke').onclick=async()=>{
-   if(!confirm('撤销后该设备无法继续领取或上传，确定撤销？'))return
-   try{await manage('revoke',{device:device.device});clear();await inspect()}catch(e){status.textContent=e.message}
- }
+ el('bind').onclick=()=>change('bind')
+ setInterval(()=>{if(native()&&!document.hidden&&!changing&&!sending&&card.getClientRects().length)inspect()},15000)
  async function copy(value){
    try{await navigator.clipboard.writeText(value);status.textContent='已复制'}catch{status.textContent='复制失败，请允许剪贴板权限'}
  }
@@ -459,6 +508,7 @@ function mountStudio(kind,html){
      prompt.textContent=job.prompt
      row.append(label,prompt)
      if(job.nativeMuse&&job.status==='processing'&&isAdmin){
+       if(job.museAccount)label.textContent=job.museAccount+' · 处理中 · '+new Date(job.created).toLocaleString()
        const stop=document.createElement('button')
        stop.className='btn btn-outline'
        stop.textContent='关闭任务'

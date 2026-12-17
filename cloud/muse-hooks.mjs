@@ -6,22 +6,46 @@ import {check} from './auth.mjs'
 
 const origin='https://videogrowai.com'
 const pending="version='muse-hook' AND status='processing'"
-const idle="NOT EXISTS(SELECT 1 FROM studio_jobs WHERE owner=? AND "+pending+" AND json_extract(remote,'$.device') IS NOT NULL)"
-const next="SELECT id FROM studio_jobs WHERE owner=? AND "+pending+" AND json_extract(remote,'$.device') IS NULL ORDER BY created,rowid LIMIT 1"
 const token=()=>randomBytes(32).toString('hex')
-const deviceInfo="SELECT device,seen FROM muse_devices WHERE owner=?"
+const busy=`SELECT id FROM studio_jobs WHERE owner=d.owner AND ${pending} AND json_extract(remote,'$.device')=d.device`
+// Match queue position to idle device position. Re-evaluate inside the atomic claim.
+const assigned=`WITH waiting AS (
+ SELECT id,created,row_number() OVER(ORDER BY created,rowid) AS n FROM studio_jobs
+ WHERE owner=? AND ${pending} AND json_extract(remote,'$.device') IS NULL
+), free AS (
+ SELECT device,row_number() OVER(ORDER BY turn,rowid) AS n FROM muse_pool d
+ WHERE d.owner=? AND enabled=1 AND digest IS NOT NULL AND seen>0 AND poll>=?
+ AND NOT EXISTS(${busy})
+)
+SELECT waiting.id FROM free JOIN waiting ON waiting.n=free.n OR (waiting.n=1 AND waiting.created<? AND NOT EXISTS(SELECT 1 FROM studio_jobs WHERE owner=? AND version='muse-hook' AND json_extract(remote,'$.started')>=?))
+WHERE free.device=? ORDER BY waiting.n LIMIT 1`
+function position(owner,device){
+ const now=Date.now()
+ return [owner,owner,now-60000,now-120000,owner,now-120000,device]
+}
 export async function manageMuse(db,bucket,d,s,verify){
  check(s.role==='admin'&&!s.reset&&bucket,'仅管理员可使用 Muse 设备',403)
  const owner=s.id
  await verify()
  if(d.action==='bind'){
    const key=token(),device=randomUUID()
-   await db.run('INSERT OR REPLACE INTO muse_devices(owner,device,digest) VALUES(?,?,?)',owner,device,sha(key))
-   return {device,key}
+   const name=String(d.name||'Muse '+device.slice(0,6)).trim()
+   check(name&&name.length<=40,'账号名称请填写 1–40 个字')
+   const added=await db.first('INSERT INTO muse_pool(owner,device,digest,name) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM muse_pool WHERE owner=? AND name=? AND digest IS NOT NULL) RETURNING device',owner,device,sha(key),name,owner,name)
+   check(added,'已有同名 Muse 账号')
+   return {device,key,name}
  }
- if(d.action==='revoke'){
-   await db.run('DELETE FROM muse_devices WHERE owner=? AND device=?',owner,d.device)
-   return {ok:true}
+ if(['pause','resume','revoke','rotate','rename'].includes(d.action)){
+   const key=d.action==='rotate'?token():null
+   const name=String(d.name||'').trim()
+   if(d.action==='rename')check(name&&name.length<=40,'账号名称请填写 1–40 个字')
+   const change={pause:'enabled=0',resume:'enabled=1',revoke:'digest=NULL,enabled=0',rotate:'digest=?,seen=0,poll=0',rename:'name=?'}[d.action]
+   const args=key?[sha(key)]:d.action==='rename'?[name]:[]
+   const guard=['rotate','revoke'].includes(d.action)?' AND NOT EXISTS('+busy+')':''
+   const unique=d.action==='rename'?' AND NOT EXISTS(SELECT 1 FROM muse_pool x WHERE x.owner=d.owner AND x.name=? AND x.device!=d.device AND x.digest IS NOT NULL)':''
+   const changed=await db.first('UPDATE muse_pool AS d SET '+change+' WHERE owner=? AND device=? AND digest IS NOT NULL'+guard+unique+' RETURNING device',...args,owner,d.device,...(unique?[name]:[]))
+   check(changed,'账号已变化、同名或仍有任务未完成，请刷新后核对')
+   return {ok:true,key}
  }
  if(d.action==='stop'){
    const job=await db.first("UPDATE studio_jobs SET status='failed' WHERE owner=? AND id=? AND "+pending+" RETURNING remote",owner,d.id)
@@ -29,9 +53,12 @@ export async function manageMuse(db,bucket,d,s,verify){
    await clearRefs(bucket,JSON.parse(job.remote))
    return {ok:true}
  }
- const device=await db.first(deviceInfo,owner)
- if(d.action==='info')return {device}
- check(d.action==='create'&&device?.seen,'请先完成 Muse 设备验证')
+ if(d.action==='info'){
+   const devices=await db.all(`SELECT device,name,seen,poll,enabled,(${busy}) AS currentJob FROM muse_pool d WHERE owner=? AND digest IS NOT NULL ORDER BY rowid`,owner)
+   const {queued}=await db.first("SELECT count(*) queued FROM studio_jobs WHERE owner=? AND "+pending+" AND json_extract(remote,'$.device') IS NULL",owner)
+   return {devices,queued,now:Date.now()}
+ }
+ check(d.action==='create'&&await db.first("SELECT 1 FROM muse_pool WHERE owner=? AND enabled=1 AND seen>0 AND digest IS NOT NULL",owner),'请先验证并启用 Muse 账号')
  const {size,duration,prompt,images}=museInput(d)
  const id=randomUUID(),meta={size,duration,ref:token(),media:token(),count:images.length}
  for(const [i,v] of images.entries()){
@@ -60,17 +87,22 @@ export async function museRoute(req,db,bucket,send){
  if(path==='status'&&method==='GET'){
    const device=url.searchParams.get('device')
    if(!/^[0-9a-f-]{36}$/.test(device))return send({has_task:false})
-   const row=await db.first("SELECT d.owner FROM muse_devices d JOIN users u ON u.id=d.owner WHERE d.device=? AND d.seen>0 AND u.enabled=1 AND u.reset=0 AND u.role='admin'",device)
-   return send({has_task:!!row&&!!await db.first("SELECT 1 WHERE "+idle+" AND EXISTS("+next+")",row.owner,row.owner)})
+   const row=await db.first("SELECT d.owner,d.poll FROM muse_pool d JOIN users u ON u.id=d.owner WHERE d.device=? AND d.digest IS NOT NULL AND d.seen>0 AND d.enabled=1 AND u.enabled=1 AND u.reset=0 AND u.role='admin'",device)
+   if(!row)return send({has_task:false})
+   const now=Date.now()
+   if(row.poll<now-24000)await db.run('UPDATE muse_pool SET poll=? WHERE device=? AND poll<?',now,device,now-24000)
+   return send({has_task:!!await db.first(assigned,...position(row.owner,device))})
  }
  const key=req.headers.get('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]
- const dev=key&&await db.first("SELECT d.* FROM muse_devices d JOIN users u ON u.id=d.owner WHERE d.digest=? AND u.enabled=1 AND u.reset=0 AND u.role='admin'",sha(key))
+ const dev=key&&await db.first("SELECT d.* FROM muse_pool d JOIN users u ON u.id=d.owner WHERE d.digest=? AND u.enabled=1 AND u.reset=0 AND u.role='admin'",sha(key))
  check(dev,'设备认证失败',401)
  const {owner,device}=dev
- await db.run('UPDATE muse_devices SET seen=? WHERE device=?',Date.now(),device)
+ await db.run('UPDATE muse_pool SET seen=? WHERE device=? AND digest=?',Date.now(),device,dev.digest)
  if(method==='GET'&&path==='verify')return send({device})
  if(method==='POST'&&path==='claim'){
-   const job=await db.first("UPDATE studio_jobs SET remote=json_set(remote,'$.device',?,'$.started',?) WHERE id=("+next+") AND "+idle+" AND EXISTS(SELECT 1 FROM muse_devices WHERE device=?) RETURNING id,prompt,remote",device,Date.now(),owner,owner,device)
+   const job=await db.first(`UPDATE studio_jobs SET remote=json_set(remote,'$.device',?,'$.started',?,'$.account',?)
+     WHERE id=(${assigned}) AND EXISTS(SELECT 1 FROM muse_pool WHERE device=? AND digest=? AND enabled=1)
+     RETURNING id,prompt,remote`,device,Date.now(),dev.name,...position(owner,device),device,dev.digest)
    if(!job)return send({task:null})
    const {duration,size,count}=JSON.parse(job.remote)
    return send({task:{task_id:job.id,prompt:job.prompt,duration,aspect_ratio:size,count}})
@@ -106,7 +138,7 @@ export async function museRoute(req,db,bucket,send){
    }
  }
  const urls=done?[origin+'/muse/media/'+file]:[]
- const result=await db.first("UPDATE studio_jobs SET status=?,urls=? WHERE id=? AND "+pending+" AND EXISTS(SELECT 1 FROM muse_devices WHERE device=?) RETURNING id",done?'completed':'failed',JSON.stringify(urls),id,device)
+ const result=await db.first("UPDATE studio_jobs SET status=?,urls=? WHERE id=? AND "+pending+" AND EXISTS(SELECT 1 FROM muse_pool WHERE device=? AND digest=?) RETURNING id",done?'completed':'failed',JSON.stringify(urls),id,device,dev.digest)
  check(result,'任务已变化',409)
  await clearRefs(bucket,meta)
  return send({ok:true})

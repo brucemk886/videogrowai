@@ -18,20 +18,28 @@ mountStudio("movie", `
         <div id="gen-hook" hidden>
           <div class="form-row">
             <label class="form-group">接入方式<select id="gen-channel" class="form-select"><option value="native">Muse 原生 · Hooks</option><option value="proxy">Muse2API 代理</option></select></label>
-            <div id="gen-device"><div id="gen-device-info" class="form-hint"></div>
-              <button class="btn btn-outline" id="gen-bind">绑定设备</button>
-              <button class="btn btn-outline" id="gen-check">刷新连接</button>
-              <button class="btn btn-outline" id="gen-revoke">撤销</button>
+            <div id="gen-device" class="museActions">
+              <span id="gen-device-info" class="form-hint"></span>
+              <button class="btn btn-outline" id="gen-check">刷新</button>
+              <button class="btn btn-primary" id="gen-bind">＋ 添加 Muse 账号</button>
             </div>
           </div>
+          <div id="gen-pool">
+            <div class="form-hint">自动轮询 · 优先分配给最久未接单的空闲账号，每个账号同时处理 1 条。暂停只影响新任务。</div>
+            <table class="museTable">
+              <thead><tr><th>账号</th><th>状态</th><th>最近轮询</th><th>当前任务</th><th>操作</th></tr></thead>
+              <tbody id="gen-devices"></tbody>
+            </table>
+          </div>
           <div id="gen-setup" hidden>
+            <strong id="gen-target"></strong>
             <label id="gen-secret-box" hidden>一次性显示的设备密钥 · 只填入 Muse 安全连接页，请勿发到聊天中
               <input class="form-input" type="password" autocomplete="off" readonly id="gen-secret">
               <button class="btn btn-outline" id="gen-copy-key">复制密钥</button>
               <button class="btn btn-outline" id="gen-clear-key">隐藏并清除</button>
             </label>
             <button class="btn btn-outline" id="gen-copy-guide">复制给 Muse 的接入指令</button>
-            <small>指令不含密钥。完成验证后刷新连接，每个管理员可绑定一台设备。</small>
+            <small>指令不含密钥。请在对应的 Muse 账号中完成验证并启用钩子。</small>
           </div>
         </div>
         <div class="form-row">

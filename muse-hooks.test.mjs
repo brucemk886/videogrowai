@@ -4,12 +4,13 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {manageMuse,museRoute} from './cloud/muse-hooks.mjs'
 
-test('native Muse private claim, serial queue, reference, idempotent MP4 return and revocation',async t=>{
+function fixture(t){
  const sql=new DatabaseSync(':memory:')
  t.after(()=>sql.close())
  sql.exec("CREATE TABLE users(id TEXT,role TEXT,enabled INT,reset INT); INSERT INTO users VALUES('u','admin',1,0); CREATE TABLE studio_jobs(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,version TEXT,remote TEXT,prompt TEXT,created INT,status TEXT,urls TEXT,vids TEXT)")
  sql.exec(readFileSync('cloud/muse.sql','utf8'))
- const db={first:(q,...p)=>sql.prepare(q).get(...p),run:(q,...p)=>sql.prepare(q).run(...p)}
+ sql.exec(readFileSync('cloud/muse-pool.sql','utf8'))
+ const db={all:(q,...p)=>sql.prepare(q).all(...p),first:(q,...p)=>sql.prepare(q).get(...p),run:(q,...p)=>sql.prepare(q).run(...p)}
  const files=new Map()
  const bucket={
    put:async(k,v,o)=>files.set(k,{body:Buffer.from(await new Response(v).arrayBuffer()),httpMetadata:o.httpMetadata}),
@@ -17,9 +18,14 @@ test('native Muse private claim, serial queue, reference, idempotent MP4 return 
    head:k=>files.get(k),delete:async keys=>[keys].flat().forEach(k=>files.delete(k))
  }
  const manage=(action,d={},role='admin')=>manageMuse(db,bucket,{action,...d},{id:'u',role},async()=>{})
+ const api=(path,method='GET',body,auth)=>museRoute(new Request('https://videogrowai.com/muse/'+path,{method,body,headers:{authorization:'Bearer '+auth,...body?{'content-length':String(body.length),'content-type':'video/mp4'}:{}}}),db,bucket,o=>o)
+ return {api,manage,sql}
+}
+test('native Muse private claim, serial queue, reference, idempotent MP4 return and revocation',async t=>{
+ const {api:request,manage,sql}=fixture(t)
  await assert.rejects(manage('bind',{},'user'),/管理员/)
  const {device,key}=await manage('bind')
- const api=(path,method='GET',body,auth=key)=>museRoute(new Request('https://videogrowai.com/muse/'+path,{method,body,headers:{authorization:'Bearer '+auth,...body?{'content-length':String(body.length),'content-type':'video/mp4'}:{}}}),db,bucket,o=>o)
+ const api=(path,method,body,auth=key)=>request(path,method,body,auth)
  const status=()=>api('status?device='+device,'GET',null,'')
  assert.deepEqual(await status(),{has_task:false})
  await assert.rejects(api('verify','GET',null,'bad'),/认证/)
@@ -49,4 +55,50 @@ test('native Muse private claim, serial queue, reference, idempotent MP4 return 
  assert.deepEqual(await status(),{has_task:false})
  await manage('revoke',{device})
  await assert.rejects(claim(),/认证/)
+})
+
+test('Muse pool migrates existing device, rotates, skips offline or busy and keeps tasks isolated',async t=>{
+ const {sql,api,manage}=fixture(t)
+ const {sha}=await import('./cloud/crypto.mjs')
+ const a={key:'a'.repeat(64),device:crypto.randomUUID()}
+ sql.prepare("INSERT INTO muse_devices VALUES('u',?,?,1)").run(a.device,sha(a.key))
+ sql.exec(readFileSync('cloud/muse-pool.sql','utf8'))
+ const b=await manage('bind',{name:'B'})
+ const request=(d,path,method='POST')=>api(path,method,null,d.key)
+ const poll=async d=>(await api('status?device='+d.device)).has_task
+ const claim=async d=>(await request(d,'claim')).task?.task_id
+ const create=async()=>(await manage('create',{prompt:'tea',duration:5,size:'9:16'})).id
+ const fail=(d,id)=>request(d,'fail?id='+id)
+ for(const d of [a,b]){
+   assert.equal((await request(d,'verify','GET')).device,d.device)
+   assert.equal(await poll(d),false)
+ }
+ await manage('rename',{device:a.device,name:'A'})
+ assert.deepEqual((await manage('info')).devices.map(d=>d.name),['A','B'])
+ for(const [d,other] of [[a,b],[b,a],[a,b]]){
+   const id=await create()
+   assert.equal(await poll(other),false)
+   assert.equal(await poll(d),true)
+   assert.equal(await claim(other),undefined)
+   assert.equal(await claim(d),id)
+   await assert.rejects(fail(other,id),/不存在/)
+   await fail(d,id)
+ }
+ const first=await create(),second=await create()
+ assert.deepEqual(await Promise.all([claim(a),claim(b)]),[second,first])
+ await assert.rejects(manage('revoke',b),/任务/)
+ await manage('pause',b)
+ await fail(b,first)
+ const third=await create()
+ assert.equal(await claim(b),undefined)
+ assert.equal(await claim(a),undefined)
+ await fail(a,second)
+ assert.equal(await claim(a),third)
+ await fail(a,third)
+ await manage('resume',b)
+ sql.prepare("UPDATE muse_pool SET poll=1 WHERE device=?").run(b.device)
+ assert.equal(await create(),await claim(a))
+ const rotated=await manage('rotate',b)
+ await assert.rejects(request(b,'verify','GET'),/认证/)
+ assert.equal((await request(rotated,'verify','GET')).device,b.device)
 })

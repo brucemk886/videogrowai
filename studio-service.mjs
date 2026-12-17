@@ -167,7 +167,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
    return JSON.stringify([...new Set([data,...(Array.isArray(rows)?rows:[]),...extractVideoAssets(data)]
      .map(v=>v?.vid||v?.videoId||v?.video_id||v?.Vid).filter(v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v)))].slice(0,8))
  }
- const publicJob=job=>({...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
+ const publicJob=job=>({...(job.version==='muse-hook'?{nativeMuse:true,claimed:!!JSON.parse(job.remote).device,museAccount:JSON.parse(job.remote).account}: {}),official:job.remote?.startsWith("api2:"),id:job.id,prompt:job.prompt,created:job.created,status:job.status,urls:JSON.parse(job.urls),vids:JSON.parse(job.vids)})
  const pending=new Set()
  return async function handle(path,d,s,verify,batch){
    if(path==='/studio/reference-ideas')return expandReference(db,d,s,verify,request,kieKey)
@@ -329,7 +329,7 @@ export function studioService(db,request,{protect,unprotect},kieKey,canvasOnly=t
      if(auto)return {museReady:muse.available(s),connected:!!pool.length,accounts:[],automatic:pool.length?{web:!!webPool.length,officialOnly}:null,
        jobs:rows.map(row=>({...publicJob(row),active:row.version==='muse'?muse.available(s):accounts.some(a=>a.version===row.version)}))}
      return {hookReady:!!env.MUSE_MEDIA,museReady:muse.available(s),connected:!!accounts.length,accounts:accounts.map(({version,...item})=>item),jobs:rows.map(row=>{
-       if(row.version==='muse-hook')return {...publicJob(row),active:true,name:'Muse 原生',accountId:'Hooks'}
+       if(row.version==='muse-hook')return {...publicJob(row),active:true,name:JSON.parse(row.remote).account||'Muse 原生',accountId:'Hooks'}
        if(row.version==='muse')return {...publicJob(row),active:muse.available(s),name:'Muse',accountId:'muse'}
        const match=accounts.find(a=>a.version===row.version)
        return {...publicJob(row),active:!!match,accountId:match?.accountId,name:match?.name}
