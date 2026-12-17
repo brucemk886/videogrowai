@@ -6,7 +6,7 @@ const validId=id=>typeof id==='string'&&/^[\w-]{1,160}$/.test(id)
 export function museInput(d){
  const {size,duration,images=[]}=d,prompt=typeof d.prompt==='string'?d.prompt.trim():''
  check(prompt&&prompt.length<=3000,'请填写 1–3000 字提示词')
- check(['9:16','16:9','1:1'].includes(size)&&Number.isInteger(duration)&&duration>=4&&duration<=15,'请核对 Muse 时长和比例')
+ check(['9:16','16:9','1:1'].includes(size)&&Number.isInteger(duration)&&duration>=5&&duration<=10,'请核对 Muse 时长和比例')
  check(Array.isArray(images)&&images.length<=4&&images.every(v=>typeof v==='string'&&v.length<=13981050&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)),'请上传最多 4 张 JPG、PNG 或 WebP 图片，每张最多 10 MB')
  check(images.reduce((n,v)=>n+v.length,0)<=13981200,'参考图合计最多 10 MB')
  return {size,duration,images,prompt}
